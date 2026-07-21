@@ -65,7 +65,9 @@ pub trait Source {
   ///
   /// # Safety
   ///
-  /// Range should not exceed bounds.
+  /// `range.start` must not exceed `range.end`, `range.end` must not exceed
+  /// [`Source::len`], and both endpoints must be valid boundaries for this source. For a `str`,
+  /// both endpoints must therefore lie on UTF-8 code-point boundaries.
   ///
   /// ```rust
   /// use logos::Source;
@@ -110,7 +112,8 @@ impl Source for str {
   {
     #[cfg(not(feature = "forbid_unsafe"))]
     if offset.checked_add(Chunk::SIZE).is_some_and(|end| end <= self.len()) {
-      // # Safety: we just performed a bound check.
+      // SAFETY: The checked addition and upper-bound comparison prove that `offset` begins a
+      // readable region of exactly `Chunk::SIZE` bytes within `self`.
       Some(unsafe { Chunk::from_ptr(self.as_ptr().add(offset)) })
     } else {
       None
@@ -129,13 +132,15 @@ impl Source for str {
   #[inline]
   unsafe fn slice_unchecked(&self, range: Range<usize>) -> &str {
     debug_assert!(
-      range.start <= self.len() && range.end <= self.len(),
-      "Reading out of bounds {:?} for {}!",
+      range.start <= range.end && range.end <= self.len() && self.is_char_boundary(range.start) && self.is_char_boundary(range.end),
+      "Reading invalid range {:?} for {}!",
       range,
       self.len()
     );
 
-    self.get_unchecked(range)
+    // SAFETY: The caller guarantees an ordered, in-bounds range whose endpoints are UTF-8
+    // boundaries, which is exactly `str::get_unchecked`'s range contract.
+    unsafe { self.get_unchecked(range) }
   }
 
   #[inline]
@@ -168,6 +173,8 @@ impl Source for [u8] {
   {
     #[cfg(not(feature = "forbid_unsafe"))]
     if offset.checked_add(Chunk::SIZE).is_some_and(|end| end <= self.len()) {
+      // SAFETY: The checked addition and upper-bound comparison prove that `offset` begins a
+      // readable region of exactly `Chunk::SIZE` bytes within `self`.
       Some(unsafe { Chunk::from_ptr(self.as_ptr().add(offset)) })
     } else {
       None
@@ -186,13 +193,14 @@ impl Source for [u8] {
   #[inline]
   unsafe fn slice_unchecked(&self, range: Range<usize>) -> &[u8] {
     debug_assert!(
-      range.start <= self.len() && range.end <= self.len(),
-      "Reading out of bounds {:?} for {}!",
+      range.start <= range.end && range.end <= self.len(),
+      "Reading invalid range {:?} for {}!",
       range,
       self.len()
     );
 
-    self.get_unchecked(range)
+    // SAFETY: The caller guarantees that the ordered range is within this byte slice.
+    unsafe { self.get_unchecked(range) }
   }
 
   #[inline]
@@ -228,7 +236,9 @@ where
 
   #[cfg(not(feature = "forbid_unsafe"))]
   unsafe fn slice_unchecked(&self, range: Range<usize>) -> Self::Slice<'_> {
-    self.deref().slice_unchecked(range)
+    // SAFETY: The caller guarantees the range satisfies the boundary contract of the dereferenced
+    // source, which is forwarded unchanged.
+    unsafe { self.deref().slice_unchecked(range) }
   }
 
   fn is_boundary(&self, index: usize) -> bool {
@@ -251,7 +261,8 @@ pub trait Chunk<'source>: Sized + Copy + PartialEq + Eq {
   ///
   /// # Safety
   ///
-  /// Raw byte pointer should point to a valid location in source.
+  /// `ptr` must point to at least [`Chunk::SIZE`] consecutive initialized, readable bytes in the
+  /// source, and those bytes must remain valid for the returned `'source` lifetime.
   #[cfg(not(feature = "forbid_unsafe"))]
   unsafe fn from_ptr(ptr: *const u8) -> Self;
 
@@ -268,7 +279,8 @@ impl<'source> Chunk<'source> for u8 {
   #[inline]
   #[cfg(not(feature = "forbid_unsafe"))]
   unsafe fn from_ptr(ptr: *const u8) -> Self {
-    *ptr
+    // SAFETY: The caller guarantees that `ptr` points to at least one initialized, readable byte.
+    unsafe { *ptr }
   }
 
   #[inline]
@@ -284,7 +296,9 @@ impl<'source, const N: usize> Chunk<'source> for &'source [u8; N] {
   #[inline]
   #[cfg(not(feature = "forbid_unsafe"))]
   unsafe fn from_ptr(ptr: *const u8) -> Self {
-    &*(ptr as *const [u8; N])
+    // SAFETY: The caller guarantees that `ptr` starts `N` consecutive initialized, readable bytes
+    // that remain valid for `'source`; `[u8; N]` has byte alignment.
+    unsafe { &*(ptr as *const [u8; N]) }
   }
 
   #[inline]

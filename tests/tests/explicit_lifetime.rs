@@ -38,6 +38,58 @@ mod static_concrete_type {
   }
 }
 
+mod static_concrete_type_reversed_attributes {
+  use super::*;
+
+  #[derive(Logos, PartialEq, Debug)]
+  #[logos(type T = &'static str)]
+  #[logos(lifetime = none)]
+  enum Token<T> {
+    #[token("fixed", |_| "fixed")]
+    Value(T),
+  }
+
+  #[test]
+  fn preserves_static_type_configured_before_source_lifetime() {
+    let mut lexer = <Token<&'static str> as Logos>::lexer("fixed");
+
+    assert_eq!(lexer.next(), Some(Ok(Token::Value("fixed"))));
+    assert_eq!(lexer.next(), None);
+  }
+}
+
+mod qualified_self_associated_type {
+  use super::*;
+
+  trait Associated {
+    type Value<'source>;
+  }
+
+  struct Concrete;
+
+  impl Associated for Concrete {
+    type Value<'source> = &'source str;
+  }
+
+  #[derive(Logos)]
+  #[logos(type T = Concrete)]
+  enum Token<'source, T: Associated> {
+    #[regex("[a-z]+", |lex| lex.slice())]
+    Word(<T as Associated>::Value<'source>),
+  }
+
+  #[test]
+  fn substitutes_qualified_self_and_borrows_the_source() {
+    let mut lexer = <Token<'_, Concrete> as Logos>::lexer("alpha");
+
+    match lexer.next() {
+      Some(Ok(Token::Word(value))) => assert_eq!(value, "alpha"),
+      _ => panic!("expected a borrowed associated value"),
+    }
+    assert!(lexer.next().is_none());
+  }
+}
+
 mod lifetime_none {
   use super::*;
 

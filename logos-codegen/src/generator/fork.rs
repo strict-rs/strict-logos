@@ -159,7 +159,10 @@ impl<'a> Generator<'a> {
       // Sort for generated source stability
       states.sort_unstable();
 
-      let idents = states.iter().map(|state| &self.state_idents[state][1]).collect::<Vec<_>>();
+      let idents = states
+        .iter()
+        .map(|state| &self.state_idents[state.index()][1])
+        .collect::<Vec<_>>();
 
       let actions = states
         .iter()
@@ -176,7 +179,7 @@ impl<'a> Generator<'a> {
       let table_elements = table
         .into_iter()
         .map(|state_op| match state_op {
-          Some(state) => self.state_idents[&state][1].to_token_stream(),
+          Some(state) => self.state_idents[state.index()][1].to_token_stream(),
           None => quote!(___),
         })
         .collect::<Vec<_>>();

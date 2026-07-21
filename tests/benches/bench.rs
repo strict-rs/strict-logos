@@ -117,12 +117,9 @@ static CANDIDATES: [(&str, &str); 3] = [
   ("strings", STRINGS),
 ];
 
-#[allow(unused_must_use)]
 fn iterate(s: &str) {
-  let mut lex = Token::lexer(s);
-
-  while let Some(token) = lex.next() {
-    black_box(token);
+  for token in Token::lexer(s) {
+    let _ = black_box(token);
   }
 }
 

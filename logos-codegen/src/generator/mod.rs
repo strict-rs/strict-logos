@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use fast_loop::fast_loop_macro;
-use fnv::FnvHashMap as Map;
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::Ident;
@@ -37,7 +36,7 @@ pub struct Generator<'a> {
   graph:           &'a Graph,
   /// Mapping of states to their identifiers.
   /// First is snake_case, second is PascalCase
-  state_idents:    Map<State, [Ident; 2]>,
+  state_idents:    Vec<[Ident; 2]>,
   /// Mapping of the leaf indexes to their identifiers.
   leaf_idents:     Vec<[Ident; 2]>,
   /// Callback for the default error type
@@ -57,8 +56,8 @@ impl<'a> Generator<'a> {
     error_callback: &'a Option<Callback>,
   ) -> Self {
     let state_idents = graph
-      .iter_states()
-      .map(|state| (state, [state.snake_case().to_ident(), state.pascal_case().to_ident()]))
+      .states()
+      .map(|(state, _data)| [state.snake_case().to_ident(), state.pascal_case().to_ident()])
       .collect();
 
     let leaf_idents = (0..graph.leaves().len())
@@ -81,14 +80,12 @@ impl<'a> Generator<'a> {
 
   /// Generates the implementation (body) of the [Logos::lex] function
   pub fn generate(&mut self) -> TokenStream {
-    let mut states = self.graph.iter_states().collect::<Vec<_>>();
-    // Sort for repeatability (not dependent on hashmap iteration order)
-    states.sort_unstable();
+    let states = self.graph.states().map(|(state, _data)| state).collect::<Vec<_>>();
     let states_rendered = states.iter().map(|&state| self.generate_state(state)).collect::<Vec<_>>();
 
     let init_state = self.get_ident(self.graph.root());
-    let mut all_idents_pascal = self.state_idents.values().map(|[_snake, pascal]| pascal).collect::<Vec<_>>();
-    // Sort for repeatability (not dependent on hashmap iteration order)
+    let mut all_idents_pascal = self.state_idents.iter().map(|[_snake, pascal]| pascal).collect::<Vec<_>>();
+    // Preserve lexical enum declaration order for generated source stability.
     all_idents_pascal.sort_unstable();
 
     let leaves_pascal = self.leaf_idents.iter().map(|[_snake, pascal]| pascal).collect::<Vec<_>>();
@@ -140,7 +137,7 @@ impl<'a> Generator<'a> {
       true => 1,
       false => 0,
     };
-    &self.state_idents.get(&state).expect("Unreachable state found")[idx]
+    &self.state_idents[state.index()][idx]
   }
 
   // Generates the definition for the `_make_error` function. Its body can be

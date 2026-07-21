@@ -21,7 +21,7 @@ state_machine_codegen = [
 
 [dev-dependencies]
 trybuild = { workspace = true }
-criterion = { workspace = true, package = "codspeed-criterion-compat" }
+criterion = { workspace = true }
 
 [package.metadata.release]
 release = false

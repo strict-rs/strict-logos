@@ -13,20 +13,19 @@ use proc_macro2::TokenStream;
 
 /// Logos as a CLI!
 #[derive(Parser)]
-#[clap(author, version, about, long_about = None)]
+#[command(author, version, about, long_about = None)]
 pub struct Args {
   /// Input file to process
-  #[clap(parse(from_os_str))]
   input:  PathBuf,
   /// Path to write output. By default output is printed to stdout.
-  #[clap(long, short, parse(from_os_str))]
+  #[arg(long, short)]
   output: Option<PathBuf>,
   /// Checks whether the output file is up-to-date instead of writing to it. Requires --output to be
   /// specified.
-  #[clap(long, requires = "output")]
+  #[arg(long, requires = "output")]
   check:  bool,
   /// Invokes `rustfmt` on the generated code. `rustfmt` must be in $PATH.
-  #[clap(long)]
+  #[arg(long)]
   format: bool,
 }
 

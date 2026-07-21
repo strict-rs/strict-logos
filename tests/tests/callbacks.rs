@@ -40,8 +40,8 @@ mod data {
   }
 
   #[test]
-  fn numbers() {
-    let tokens: Vec<_> = Token::lexer("Hello 1 42 -100 pi 3.14 -77.77").collect();
+  fn numeric_callbacks_emit_typed_values() {
+    let tokens: Vec<_> = Token::lexer("Hello 1 42 -100 pi 2.5 -77.75").collect();
 
     assert_eq!(tokens, &[
       Ok(Token::Text("Hello")),
@@ -49,9 +49,20 @@ mod data {
       Ok(Token::Integer(42)),
       Ok(Token::Integer(-100)),
       Ok(Token::Text("pi")),
-      Ok(Token::Float(3.14)),
-      Ok(Token::Float(-77.77)),
+      Ok(Token::Float(2.5)),
+      Ok(Token::Float(-77.75)),
     ]);
+  }
+
+  #[test]
+  fn numeric_callback_errors_map_and_lexing_recovers() {
+    let mut lexer = Token::lexer("9223372036854775808 tail");
+
+    assert_eq!(lexer.next(), Some(Err(LexingError::ParseNumberError)));
+    assert_eq!(lexer.slice(), "9223372036854775808");
+    assert_eq!(lexer.next(), Some(Ok(Token::Text("tail"))));
+    assert_eq!(lexer.slice(), "tail");
+    assert_eq!(lexer.next(), None);
   }
 }
 
@@ -339,8 +350,8 @@ mod skip_all_callback_types {
   #[logos(skip("g|h", labelled_skip_result_callback))]
   enum Token {}
 
-  fn labelled_callback(lex: &mut Lexer<'_, Token>) -> () {
-    lex.extras.push("labelled_callback")
+  fn labelled_callback(lex: &mut Lexer<'_, Token>) {
+    lex.extras.push("labelled_callback");
   }
   fn labelled_skip_callback(lex: &mut Lexer<'_, Token>) -> Skip {
     lex.extras.push("labelled_skip_callback");
@@ -366,7 +377,7 @@ mod skip_all_callback_types {
   }
 
   #[test]
-  fn skip_all_callback_types() {
+  fn skip_callbacks_preserve_side_effect_order_and_propagate_errors() {
     let mut lexer = Lexer::<Token>::new("abcdefghhgfedcba");
 
     let mut errors = Vec::new();
@@ -379,7 +390,6 @@ mod skip_all_callback_types {
     }
 
     assert_eq!(&errors, &["f", "h", "h", "f"]);
-    println!("{:#?}", &lexer.extras);
     assert_eq!(&lexer.extras, &[
       "inline_callback",
       "labelled_callback",
@@ -396,5 +406,6 @@ mod skip_all_callback_types {
       "labelled_callback",
       "inline_callback",
     ]);
+    assert!(lexer.next().is_none());
   }
 }

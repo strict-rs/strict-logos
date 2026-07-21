@@ -4,6 +4,7 @@ use assert_cmd::Command;
 use assert_fs::NamedTempFile;
 use assert_fs::fixture::FileWriteStr;
 use insta::assert_snapshot;
+use predicates::str::contains;
 
 const INPUT_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/input.rs");
 
@@ -81,6 +82,17 @@ fn test_codegen_fail_check() {
     .arg(tempfile.path())
     .assert()
     .failure();
+}
+
+#[test]
+fn test_check_requires_output() {
+  Command::cargo_bin("logos-cli")
+    .unwrap()
+    .arg(INPUT_FILE)
+    .arg("--check")
+    .assert()
+    .failure()
+    .stderr(contains("--output"));
 }
 
 #[test]

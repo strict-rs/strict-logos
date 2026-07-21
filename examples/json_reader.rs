@@ -160,13 +160,10 @@ fn main() {
         Ok(token) => println!("{token:?}"),
         Err(()) => {
           let a = colors.next();
-          Report::build(ReportKind::Error, &filename, 12)
+          let span = lexer.span();
+          Report::build(ReportKind::Error, (&filename, span.clone()))
             .with_message("Invalid JSON")
-            .with_label(
-              Label::new((&filename, lexer.span()))
-                .with_message("Unexpected token")
-                .with_color(a),
-            )
+            .with_label(Label::new((&filename, span)).with_message("Unexpected token").with_color(a))
             .finish()
             .eprint((&filename, Source::from(fs::read_to_string(&filename).unwrap())))
             .unwrap();

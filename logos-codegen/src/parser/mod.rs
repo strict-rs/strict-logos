@@ -30,13 +30,13 @@ mod type_params;
 pub use self::definition::Definition;
 pub use self::definition::Literal;
 pub use self::error_type::ErrorType;
+use self::error_type::INVALID_ERROR_TYPE;
 pub use self::ignore_flags::IgnoreFlags;
 use self::nested::AttributeParser;
 use self::nested::Nested;
 use self::nested::NestedValue;
 pub use self::subpattern::Subpatterns;
 use self::type_params::TypeParams;
-use self::type_params::traverse_type;
 
 #[derive(Default)]
 pub struct Parser {
@@ -66,16 +66,20 @@ impl Parser {
     }
   }
 
-  pub fn generics(&mut self) -> Option<TokenStream> {
-    self.types.generics(&mut self.errors)
+  pub fn validate_type_params(&mut self) {
+    self.types.validate(&mut self.errors);
   }
 
-  pub fn lifetime_bounds(&mut self) -> TokenStream {
+  pub fn generics(&self) -> Option<TokenStream> {
+    self.types.generics()
+  }
+
+  pub fn lifetime_bounds(&self) -> TokenStream {
     self.types.lifetime_bounds()
   }
 
-  pub fn source_lifetime(&mut self) -> TokenStream {
-    self.types.source_lifetime(Some(&mut self.errors))
+  pub fn source_lifetime(&self) -> TokenStream {
+    self.types.source_lifetime()
   }
 
   fn parse_attr(&mut self, attr: &mut Attribute) -> Option<AttributeParser> {
@@ -126,7 +130,13 @@ impl Parser {
           NestedValue::Assign(value) => {
             let span = value.span();
 
-            let error_ty = ErrorType::new(value);
+            let error_ty = match ErrorType::parse(value) {
+              Ok(error_ty) => error_ty,
+              Err(_) => {
+                self.err(INVALID_ERROR_TYPE, span);
+                return;
+              }
+            };
 
             if let Some(previous) = self.error_type.replace(error_ty) {
               self
@@ -137,21 +147,12 @@ impl Parser {
           NestedValue::Group(value) => {
             let span = value.span();
             let mut nested = AttributeParser::new(value);
-            let ty = match nested.parsed::<Type>() {
-              Some(Ok(ty)) => ty,
-              Some(Err(e)) => {
-                self.err(e.to_string(), e.span());
+            let mut error_type = match nested.parsed::<Type>() {
+              Some(Ok(ty)) => ErrorType::new(ty),
+              Some(Err(_)) | None => {
+                self.err(INVALID_ERROR_TYPE, span);
                 return;
               }
-              None => {
-                self.err("Expected #[logos(error(SomeType))]", span);
-                return;
-              }
-            };
-
-            let mut error_type = {
-              use quote::ToTokens;
-              ErrorType::new(ty.into_token_stream())
             };
 
             for (position, next) in nested.enumerate() {
@@ -423,23 +424,10 @@ impl Parser {
   /// Checks if `ty` is a declared generic param, if so replaces it
   /// with a concrete type defined using #[logos(type T = Type)]
   ///
-  /// If no matching generic param is found, all lifetimes are fixed
-  /// to the source lifetime (only when implicit)
+  /// Free lifetimes are then fixed to the source lifetime when it is implicit.
   pub fn get_type(&self, ty: &mut Type) -> TokenStream {
-    traverse_type(ty, &mut |ty| {
-      if let Type::Path(tp) = ty {
-        // Skip types that begin with `self::`
-        if tp.qself.is_none() {
-          // If `ty` is a generic type parameter, try to find
-          // its concrete type defined with #[logos(type T = Type)]
-          if let Some(substitute) = self.types.find(&tp.path) {
-            *ty = substitute;
-          }
-        }
-      }
-      // If `ty` is a concrete type, fix its lifetimes to 'source (when 'source is implicit)
-      self.types.fix_source_lifetime_implicit(ty);
-    });
+    self.types.substitute(ty);
+    self.types.normalize_source_lifetime(ty);
 
     quote!(#ty)
   }
@@ -449,5 +437,85 @@ impl Parser {
     M: Into<Cow<'static, str>>,
   {
     self.errors.err(message, span)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use quote::ToTokens;
+  use syn::parse_quote;
+
+  use super::*;
+
+  fn parse_logos_attribute(attr: Attribute) -> Parser {
+    let mut parser = Parser::default();
+    let mut attr = attr;
+    parser.try_parse_logos(&mut attr);
+    parser
+  }
+
+  #[test]
+  fn assigned_and_grouped_error_types_share_the_typed_model() {
+    let assigned = parse_logos_attribute(parse_quote!(#[logos(error = &'static str)]));
+    let assigned_type = assigned.error_type.expect("assigned type should parse").ty;
+    assert_eq!(assigned_type.to_token_stream().to_string(), "& 'static str");
+    assert!(assigned.errors.render().is_none());
+
+    let grouped = parse_logos_attribute(parse_quote!(#[logos(error(Option<E>, callback = make_error))]));
+    let grouped_error = grouped.error_type.expect("grouped type should parse");
+    assert_eq!(grouped_error.ty.to_token_stream().to_string(), "Option < E >");
+    assert!(grouped_error.callback.is_some());
+    assert!(grouped.errors.render().is_none());
+  }
+
+  #[test]
+  fn invalid_error_types_receive_the_owned_diagnostic_and_are_not_installed() {
+    for attr in [parse_quote!(#[logos(error = )]), parse_quote!(#[logos(error(0))])] {
+      let parser = parse_logos_attribute(attr);
+      assert!(parser.error_type.is_none());
+
+      let rendered = parser
+        .errors
+        .render()
+        .expect("invalid type should produce an error")
+        .to_string();
+      assert!(rendered.contains(INVALID_ERROR_TYPE));
+      assert!(!rendered.contains("expected one of"));
+    }
+  }
+
+  #[test]
+  fn valid_duplicates_and_invalid_callbacks_keep_their_diagnostics() {
+    let mut parser = Parser::default();
+    for mut attr in [parse_quote!(#[logos(error = ())]), parse_quote!(#[logos(error = String)])] {
+      parser.try_parse_logos(&mut attr);
+    }
+
+    let rendered = parser
+      .errors
+      .render()
+      .expect("duplicate type should produce errors")
+      .to_string();
+    assert!(rendered.contains("Error type can be defined only once"));
+    assert!(rendered.contains("Previous definition here"));
+    assert_eq!(
+      parser
+        .error_type
+        .expect("latest valid type should remain installed")
+        .ty
+        .to_token_stream()
+        .to_string(),
+      "String"
+    );
+
+    let callback = parse_logos_attribute(parse_quote!(#[logos(error((), callback = |_|))]));
+    let rendered = callback
+      .errors
+      .render()
+      .expect("invalid callback should produce errors")
+      .to_string();
+    assert!(rendered.contains("Callback missing a body"));
+    assert!(rendered.contains("Not a valid callback"));
+    assert!(callback.error_type.is_some());
   }
 }

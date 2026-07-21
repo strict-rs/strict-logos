@@ -129,12 +129,15 @@ impl Graph {
   }
 
   fn export_graph<Fmt: ExportFormat>(&self) -> Result<String, std::fmt::Error> {
-    let shape_ids = self.iter_states().map(|state| format!("n{}", state.0)).collect::<Vec<_>>();
+    let shape_ids = self
+      .states()
+      .map(|(state, _data)| format!("n{}", state.index()))
+      .collect::<Vec<_>>();
     let shape_names = self
-      .iter_states()
-      .map(|state| {
-        let state_id = state.0;
-        let rendered = match self.states[state_id].state_type {
+      .states()
+      .map(|(state, data)| {
+        let state_id = state.index();
+        let rendered = match data.state_type {
           StateType {
             early: Some(leaf_id), ..
           } => format!("State {state_id}\nearly({})", leaf_id.0),
@@ -151,11 +154,9 @@ impl Graph {
 
     Fmt::write_header(&mut s)?;
 
-    for state in self.iter_states() {
-      let data = self.get_state(state);
-
-      let id = &shape_ids[state.0];
-      let label = &shape_names[state.0];
+    for (state, data) in self.states() {
+      let id = &shape_ids[state.index()];
+      let label = &shape_names[state.index()];
       let color = if data.state_type.early_or_accept().is_some() {
         NodeColor::Green
       } else {
@@ -172,7 +173,7 @@ impl Graph {
       let eoi_edge = data.eoi.as_ref().map(|state| (String::from("EOI"), state));
 
       for (label, to_state) in normal_edges.chain(eoi_edge) {
-        let to_id = &shape_ids[to_state.0];
+        let to_id = &shape_ids[to_state.index()];
         let edge_id = format!("e{}{}", id, to_id);
         Fmt::write_node(&mut s, &edge_id, &label, NodeColor::Black, NodeShape::Rhombus)?;
         Fmt::write_link(&mut s, id, &edge_id)?;
@@ -267,8 +268,8 @@ mod tests {
       utf8_mode: true
     };
     let graph = Graph::new(leaves, config).expect("Unable to compile graph");
-    let dot = graph.export_graph::<Dot>().unwrap();
-    let mmd = graph.export_graph::<Mermaid>().unwrap();
+    let dot = graph.get_dot().unwrap();
+    let mmd = graph.get_mermaid().unwrap();
 
     [dot, mmd]
   }

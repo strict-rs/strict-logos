@@ -20,9 +20,12 @@ mod util;
 #[allow(missing_docs)]
 mod macros;
 
+#[cfg(feature = "debug")]
 use std::error::Error;
+#[cfg(feature = "debug")]
 use std::ffi::OsStr;
 use std::mem;
+#[cfg(feature = "debug")]
 use std::path::Path;
 
 use error::Errors;
@@ -33,13 +36,18 @@ use leaf::Leaf;
 use parser::Parser;
 use pattern::Pattern;
 use proc_macro2::TokenStream;
-use proc_macro2::TokenTree;
 use quote::ToTokens;
 use quote::quote;
+use syn::Attribute;
 use syn::Fields;
 use syn::ItemEnum;
 use syn::LitBool;
+use syn::Meta;
+use syn::Path as SynPath;
+use syn::Token;
+use syn::parse::Parser as _;
 use syn::parse_quote;
+use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 
 use crate::graph::Config;
@@ -274,6 +282,7 @@ pub fn generate(input: TokenStream) -> TokenStream {
   };
   let logos_path = parser.logos_path.take().unwrap_or_else(|| parse_quote!(::logos));
 
+  parser.validate_type_params();
   let generics = parser.generics();
   let this = quote!(#name #generics);
   let lt_bounds = parser.lifetime_bounds();
@@ -297,7 +306,8 @@ pub fn generate(input: TokenStream) -> TokenStream {
     }
   };
 
-  if cfg!(feature = "debug") {
+  #[cfg(feature = "debug")]
+  {
     let leaves_rendered = pats
       .iter()
       .enumerate()
@@ -322,14 +332,13 @@ pub fn generate(input: TokenStream) -> TokenStream {
   debug!("Generated Graph:\n{graph}");
   debug!("Root node: {:?}", graph.root());
 
-  if cfg!(feature = "debug") {
-    if let Some(export_path) = parser.export_path.as_ref() {
-      debug!("Exporting graphs");
-      let lower_name = name.to_string().to_lowercase();
+  #[cfg(feature = "debug")]
+  if let Some(export_path) = parser.export_path.as_ref() {
+    debug!("Exporting graphs");
+    let lower_name = name.to_string().to_lowercase();
 
-      if let Err(err) = generate_graphs(export_path, &lower_name, &graph) {
-        debug!("Failed to export graphs: {err}");
-      }
+    if let Err(err) = generate_graphs(export_path, &lower_name, &graph) {
+      debug!("Failed to export graphs: {err}");
     }
   }
 
@@ -339,13 +348,13 @@ pub fn generate(input: TokenStream) -> TokenStream {
     match error {
       GraphError::Disambiguation(matching) => {
         for leaf_id in matching {
-          let leaf = &graph.leaves()[leaf_id.0];
+          let leaf = graph.get_leaf(*leaf_id);
           let priority = leaf.priority;
 
           let matching = matching
             .iter()
             .filter(|&id| id != leaf_id)
-            .map(|match_id| format!("  {}", &graph.leaves()[match_id.0]))
+            .map(|match_id| format!("  {}", graph.get_leaf(*match_id)))
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -374,12 +383,10 @@ pub fn generate(input: TokenStream) -> TokenStream {
         );
       }
       GraphError::EmptyMatch(leaf_id) => {
+        let leaf = graph.get_leaf(*leaf_id);
         parser.err(
-          format!(
-            "The pattern {} can match the empty string, which is unsupported by logos.",
-            &graph.leaves()[leaf_id.0],
-          ),
-          graph.leaves()[leaf_id.0].span,
+          format!("The pattern {leaf} can match the empty string, which is unsupported by logos."),
+          leaf.span,
         );
       }
     }
@@ -438,25 +445,7 @@ pub fn strip_attributes(input: TokenStream) -> TokenStream {
   let mut item: ItemEnum = syn::parse2(input).expect("Logos can only be derived for enums");
 
   strip_attrs_from_vec(&mut item.attrs);
-
-  for attr in &mut item.attrs {
-    if let syn::Meta::List(meta) = &mut attr.meta {
-      if meta.path.is_ident("derive") {
-        let mut tokens = std::mem::replace(&mut meta.tokens, TokenStream::new()).into_iter();
-
-        while let Some(TokenTree::Ident(ident)) = tokens.next() {
-          let punct = tokens.next();
-
-          if ident == "Logos" {
-            continue;
-          }
-
-          meta.tokens.extend([TokenTree::Ident(ident)]);
-          meta.tokens.extend(punct);
-        }
-      }
-    }
-  }
+  item.attrs.retain_mut(strip_logos_from_derive);
 
   for variant in &mut item.variants {
     strip_attrs_from_vec(&mut variant.attrs);
@@ -476,6 +465,32 @@ fn is_logos_attr(attr: &syn::Attribute) -> bool {
   attr.path().is_ident(LOGOS_ATTR) || attr.path().is_ident(TOKEN_ATTR) || attr.path().is_ident(REGEX_ATTR)
 }
 
+fn strip_logos_from_derive(attr: &mut Attribute) -> bool {
+  let Meta::List(meta) = &mut attr.meta else {
+    return true;
+  };
+  if !meta.path.is_ident("derive") {
+    return true;
+  }
+
+  let parser = Punctuated::<SynPath, Token![,]>::parse_terminated;
+  let Ok(paths) = parser.parse2(meta.tokens.clone()) else {
+    return true;
+  };
+  let retained = paths
+    .into_iter()
+    .filter(|path| path.segments.last().is_none_or(|segment| segment.ident != "Logos"))
+    .collect::<Punctuated<SynPath, Token![,]>>();
+
+  if retained.is_empty() {
+    return false;
+  }
+
+  meta.tokens = retained.into_token_stream();
+  true
+}
+
+#[cfg(feature = "debug")]
 fn generate_graphs(path_str: &str, name: &str, graph: &Graph) -> Result<(), Box<dyn Error>> {
   let path = Path::new(path_str).to_owned();
 
@@ -502,4 +517,95 @@ fn generate_graphs(path_str: &str, name: &str, graph: &Graph) -> Result<(), Box<
   }
 
   Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+  use quote::quote;
+
+  use super::*;
+
+  fn stripped_item(input: TokenStream) -> ItemEnum {
+    syn::parse2(strip_attributes(input)).expect("stripped enum should remain parseable")
+  }
+
+  fn derive_paths(item: &ItemEnum) -> Vec<String> {
+    let derive = item
+      .attrs
+      .iter()
+      .find_map(|attr| match &attr.meta {
+        Meta::List(meta) if meta.path.is_ident("derive") => Some(meta),
+        _ => None,
+      })
+      .expect("derive attribute should remain");
+    let parser = Punctuated::<SynPath, Token![,]>::parse_terminated;
+    parser
+      .parse2(derive.tokens.clone())
+      .expect("derive paths should parse")
+      .into_iter()
+      .map(|path| path.into_token_stream().to_string())
+      .collect()
+  }
+
+  #[test]
+  fn strip_attributes_removes_unqualified_and_qualified_logos_derives() {
+    let item = stripped_item(quote! {
+      #[derive(Clone, Logos, logos::Logos, marker::Keep)]
+      enum Token { Unit }
+    });
+
+    assert_eq!(derive_paths(&item), ["Clone", "marker :: Keep"]);
+  }
+
+  #[test]
+  fn strip_attributes_drops_a_logos_only_derive_attribute() {
+    let item = stripped_item(quote! {
+      #[derive(Logos, logos::Logos)]
+      #[repr(u8)]
+      enum Token { Unit }
+    });
+
+    assert!(item.attrs.iter().all(|attr| !attr.path().is_ident("derive")));
+    assert!(item.attrs.iter().any(|attr| attr.path().is_ident("repr")));
+  }
+
+  #[test]
+  fn strip_attributes_preserves_unrelated_enum_variant_and_field_attributes() {
+    let item = stripped_item(quote! {
+      #[doc = "enum"]
+      #[logos(skip r"[ ]+")]
+      enum Token {
+        #[doc = "variant"]
+        #[token("unit")]
+        Unit,
+        #[regex("value")]
+        Value(#[doc = "field"] u8),
+      }
+    });
+
+    assert_eq!(item.attrs.len(), 1);
+    assert!(item.attrs[0].path().is_ident("doc"));
+    assert_eq!(item.variants[0].attrs.len(), 1);
+    assert!(item.variants[0].attrs[0].path().is_ident("doc"));
+    assert!(item.variants[1].attrs.is_empty());
+    assert_eq!(item.variants[1].fields.iter().next().expect("field should remain").attrs.len(), 1);
+    assert!(
+      item.variants[1].fields.iter().next().expect("field should remain").attrs[0]
+        .path()
+        .is_ident("doc")
+    );
+  }
+
+  #[test]
+  fn strip_attributes_preserves_unparseable_derive_tokens() {
+    let item = stripped_item(quote! {
+      #[derive(Debug + Clone)]
+      enum Token { Unit }
+    });
+    let Meta::List(derive) = &item.attrs[0].meta else {
+      panic!("derive attribute should remain a list");
+    };
+
+    assert_eq!(derive.tokens.to_string(), "Debug + Clone");
+  }
 }

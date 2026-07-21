@@ -61,16 +61,19 @@ fn get_string_content(lex: &mut Lexer<StringContext>) -> String {
 
 fn variable_definition(lex: &mut Lexer<VariableDefinitionContext>) -> Option<(String, String)> {
   let id = lex.slice().to_string();
-  if let Some(Ok(VariableDefinitionContext::Equals)) = lex.next() {
-    if let Some(Ok(VariableDefinitionContext::Quote)) = lex.next() {
-      let mut lex2 = lex.clone().morph::<StringContext>();
-      let value = get_string_content(&mut lex2);
-      *lex = lex2.morph();
-      lex.extras.insert(id.clone(), value.clone());
-      return Some((id, value));
-    }
-  }
-  None
+  let Some(Ok(VariableDefinitionContext::Equals)) = lex.next() else {
+    return None;
+  };
+  let Some(Ok(VariableDefinitionContext::Quote)) = lex.next() else {
+    return None;
+  };
+
+  let mut string_lexer = lex.clone().morph::<StringContext>();
+  let value = get_string_content(&mut string_lexer);
+  *lex = string_lexer.morph();
+  lex.extras.insert(id.clone(), value.clone());
+
+  Some((id, value))
 }
 // ANCHOR_END: variable_definition
 
@@ -129,4 +132,32 @@ fn main() {
   test_variable_definition("greeting3", "Hi Mark Scott!!", lex.next());
 }
 // ANCHOR_END: main
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn complete_definitions_cover_nested_interpolation() {
+    super::main();
+  }
+
+  #[test]
+  fn missing_equals_rejects_the_definition_without_mutating_symbols() {
+    let mut lexer = VariableDefinitionContext::lexer("name");
+
+    assert_eq!(lexer.next(), Some(Err(())));
+    assert_eq!(lexer.next(), None);
+    assert!(lexer.extras.is_empty());
+  }
+
+  #[test]
+  fn missing_opening_quote_rejects_the_definition_without_mutating_symbols() {
+    let mut lexer = VariableDefinitionContext::lexer("name =");
+
+    assert_eq!(lexer.next(), Some(Err(())));
+    assert_eq!(lexer.next(), None);
+    assert!(lexer.extras.is_empty());
+  }
+}
 // ANCHOR_END: all

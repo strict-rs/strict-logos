@@ -112,13 +112,12 @@ path = "examples/json_reader.rs"
 [workspace.dependencies]
 logos = { version = "0.17.0", path = ".", features = ["export_derive"] }
 logos-derive = { version = "0.17.0", path = "./logos-derive" }
-logos-codegen = { vversion = "0.17.0", path = "./logos-codegen" }
-fnv = "1.0.7"
+logos-codegen = { version = "0.17.0", path = "./logos-codegen" }
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 regex-automata = "0.4.16"
 regex-syntax = "0.8.11"
-syn = { version = "3.0.2", features = ["full"] }
+syn = { version = "3.0.2", features = ["full", "visit-mut"] }
 anyhow = "1.0.104"
 clap = {version = "4.6.3", features = ["derive"] }
 fs-err = "3.3.1"

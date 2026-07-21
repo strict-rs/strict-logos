@@ -4,12 +4,12 @@ use logos::Logos;
 #[derive(Logos, Clone, Debug, PartialEq)]
 #[logos(skip " ")]
 pub enum Token {
-  #[regex(r#""([^"\\]+|\\.)*""#, lex_single_line_string)]
+  #[regex(r#""([^"\\]+|\\.)*""#, decode_string_literal)]
   String(String),
 }
 
 #[test]
-fn test_it_works_without_cloning() {
+fn decodes_supported_string_escapes_without_cloning() {
   let mut lexer = Token::lexer(r#""Hello, world!" "foo😀bar\nbaz \x3F\u{1234}""#);
   assert_eq!(lexer.next(), Some(Ok(Token::String("Hello, world!".to_string()))));
   assert_eq!(lexer.next(), Some(Ok(Token::String("foo😀bar\nbaz \x3F\u{1234}".to_string()))));
@@ -17,7 +17,7 @@ fn test_it_works_without_cloning() {
 }
 
 #[test]
-fn test_it_works_with_cloning() {
+fn cloned_lexers_advance_independently_through_decoded_strings() {
   let mut lexer = Token::lexer(r#""Hello, world!" "foo😀bar\nbaz \x3F\u{1234}""#);
   let mut lexer2 = lexer.clone();
   assert_eq!(lexer2.next(), Some(Ok(Token::String("Hello, world!".to_string()))));
@@ -38,14 +38,24 @@ fn test_it_works_with_cloning() {
   assert_eq!(lexer.next(), None);
 }
 
-// Not important
-pub fn lex_single_line_string(lexer: &mut Lexer<Token>) -> Result<String, ()> {
+#[test]
+fn invalid_escape_returns_default_error_and_recovers_at_next_token() {
+  let mut lexer = Token::lexer(r#""bad\q" "ok""#);
+
+  assert_eq!(lexer.next(), Some(Err(())));
+  assert_eq!(lexer.slice(), r#""bad\q""#);
+  assert_eq!(lexer.next(), Some(Ok(Token::String("ok".to_string()))));
+  assert_eq!(lexer.slice(), r#""ok""#);
+  assert_eq!(lexer.next(), None);
+}
+
+fn decode_string_literal(lexer: &mut Lexer<Token>) -> Option<String> {
   let mut string = String::new();
   let mut chars = lexer.slice()[1..lexer.slice().len() - 1].chars();
   while let Some(c) = chars.next() {
     match c {
       '\\' => {
-        let c = chars.next().ok_or(())?;
+        let c = chars.next()?;
         match c {
           '\n' => {}
           'n' => string.push('\n'),
@@ -55,34 +65,34 @@ pub fn lex_single_line_string(lexer: &mut Lexer<Token>) -> Result<String, ()> {
           '\'' | '"' | '\\' => string.push(c),
           'x' => {
             let mut hex = String::new();
-            hex.push(chars.next().ok_or(())?);
-            hex.push(chars.next().ok_or(())?);
-            let code = u8::from_str_radix(&hex, 16).map_err(|_| ())?;
+            hex.push(chars.next()?);
+            hex.push(chars.next()?);
+            let code = u8::from_str_radix(&hex, 16).ok()?;
             if code > 0x7F {
-              return Err(());
+              return None;
             }
             string.push(code as char);
           }
           'u' => {
             if chars.next() != Some('{') {
-              return Err(());
+              return None;
             }
             let mut hex = String::new();
             for _ in 0..6 {
-              let c = chars.next().ok_or(())?;
+              let c = chars.next()?;
               if c == '}' {
                 break;
               }
               hex.push(c);
             }
-            let code = u32::from_str_radix(&hex, 16).map_err(|_| ())?;
-            string.push(char::from_u32(code).ok_or(())?);
+            let code = u32::from_str_radix(&hex, 16).ok()?;
+            string.push(char::from_u32(code)?);
           }
-          _ => return Err(()),
+          _ => return None,
         }
       }
       _ => string.push(c),
     }
   }
-  Ok(string)
+  Some(string)
 }

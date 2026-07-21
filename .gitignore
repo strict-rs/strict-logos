@@ -4,6 +4,7 @@
 **/*.rmeta
 **/target/
 /*.rlib
+.tool-versions
 
 # Coverage reports (written by `template coverage`)
 cov/

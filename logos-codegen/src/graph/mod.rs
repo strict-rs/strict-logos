@@ -20,6 +20,7 @@ use crate::leaf::Leaf;
 use crate::leaf::LeafId;
 
 mod dfa_util;
+#[cfg(any(feature = "debug", test))]
 mod export;
 
 /// A configuration used to construct a graph
@@ -74,6 +75,10 @@ impl fmt::Display for State {
 }
 
 impl State {
+  pub(crate) fn index(self) -> usize {
+    self.0
+  }
+
   pub fn pascal_case(&self) -> String {
     format!("State{}", self.0)
   }
@@ -83,8 +88,8 @@ impl State {
   }
 }
 
-/// This struct includes all information that should be attached to [State] but does not uniquely
-/// identify State, which facilitates building a HashMap<State, StateData> structure.
+/// This struct includes all information attached to a [State] without duplicating its dense index
+/// in the owning [Graph].
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct StateData {
   /// The type of the [State] object this struct defines
@@ -129,6 +134,23 @@ impl StateData {
     self.normal.sort_unstable_by_key(|(_bc, s)| *s);
   }
 
+  /// Rewrite every outgoing edge through the canonical state map.
+  fn rewrite_edges(&mut self, rewrites: &HashMap<State, State>) {
+    let mut rewritten = HashMap::<State, ByteClass>::new();
+
+    for (byte_class, target) in std::mem::take(&mut self.normal) {
+      match rewritten.entry(remap_state(target, rewrites)) {
+        Entry::Occupied(mut entry) => entry.get_mut().merge(&byte_class),
+        Entry::Vacant(entry) => {
+          entry.insert(byte_class);
+        }
+      }
+    }
+
+    self.set_normal_edges(rewritten);
+    self.eoi = self.eoi.map(|target| remap_state(target, rewrites));
+  }
+
   // Determine if there is a byte that doesn't have a next state (is an error) for this state.
   fn can_error(&self) -> bool {
     let mut covered_ranges = self
@@ -170,7 +192,7 @@ impl fmt::Display for StateData {
     if f.alternate() {
       writeln!(f, " {{")?;
       for (bc, state) in &self.normal {
-        writeln!(f, "  {} => {}", &bc.to_string(), state)?;
+        writeln!(f, "  {bc} => {state}")?;
       }
       if let Some(eoi_state) = &self.eoi {
         writeln!(f, "  EOI => {eoi_state}")?;
@@ -200,12 +222,13 @@ impl ByteClass {
 
   /// Add the `byte` to the set of bytes that are included in this class
   fn add_byte(&mut self, byte: u8) {
-    if let Some(last) = self.ranges.last_mut() {
-      if last.end() + 1 == byte {
-        *last = *last.start()..=byte;
-        return;
-      }
+    if let Some(last) = self.ranges.last_mut()
+      && last.end().checked_add(1) == Some(byte)
+    {
+      *last = *last.start()..=byte;
+      return;
     }
+
     self.ranges.push(byte..=byte);
   }
 
@@ -236,17 +259,12 @@ impl ByteClass {
   pub fn impl_with_cmp(&self) -> Vec<Comparisons> {
     let mut ranges: Vec<Comparisons> = Vec::new();
     for next_range in &self.ranges {
-      if let Some(Comparisons {
-        range,
-        except,
-      }) = ranges.last_mut()
+      if let Some(comparisons) = ranges.last_mut()
+        && comparisons.try_extend_one_byte_gap(next_range)
       {
-        if *next_range.start() == *range.end() + 2 {
-          *range = *range.start()..=*next_range.end();
-          except.push(*next_range.start() - 1);
-          continue;
-        }
+        continue;
       }
+
       ranges.push(Comparisons::new(next_range.clone()));
     }
 
@@ -304,6 +322,23 @@ impl Comparisons {
     }
   }
 
+  /// Extend this comparison across exactly one omitted byte.
+  fn try_extend_one_byte_gap(&mut self, next_range: &RangeInclusive<u8>) -> bool {
+    let Some(expected_start) = self.range.end().checked_add(2) else {
+      return false;
+    };
+
+    if expected_start != *next_range.start() {
+      return false;
+    }
+
+    let start = *self.range.start();
+    self.range = start..=*next_range.end();
+    self.except.push(expected_start - 1);
+
+    true
+  }
+
   pub fn count_ops(&self) -> usize {
     (if *self.range.start() == *self.range.end() {
       // Implement with a single == operation
@@ -351,9 +386,14 @@ impl Graph {
     self.root
   }
 
-  /// Iterate over all of the states of the graph
-  pub fn iter_states(&self) -> impl Iterator<Item = State> {
-    (0..self.states.len()).map(State)
+  /// Iterate over every state and its data in dense index order.
+  pub fn states(&self) -> impl ExactSizeIterator<Item = (State, &StateData)> + DoubleEndedIterator + '_ {
+    self.states.iter().enumerate().map(|(index, data)| (State(index), data))
+  }
+
+  /// Mutably iterate over every state and its data in dense index order.
+  fn states_mut(&mut self) -> impl ExactSizeIterator<Item = (State, &mut StateData)> + DoubleEndedIterator + '_ {
+    self.states.iter_mut().enumerate().map(|(index, data)| (State(index), data))
   }
 
   /// Get a reference to the [StateData] corresponding to a state
@@ -361,8 +401,13 @@ impl Graph {
     &self.states[state.0]
   }
 
+  /// Get a reference to the leaf corresponding to a leaf identifier.
+  pub fn get_leaf(&self, leaf: LeafId) -> &Leaf {
+    &self.leaves[leaf.0]
+  }
+
   /// Get a reference to the leaves used to generate this graph
-  pub fn leaves(&self) -> &Vec<Leaf> {
+  pub fn leaves(&self) -> &[Leaf] {
     &self.leaves
   }
 
@@ -476,113 +521,117 @@ impl Graph {
     // as the vec in the DisambiguationError is sorted by leaf id already
     graph.errors.sort_unstable();
 
-    // Find early accept states
-    for state in graph.iter_states() {
-      let state_data = graph.get_state(state);
+    graph.mark_early_accepts();
+    graph.remove_redundant_accepts();
+    graph.prune_dead_ends();
+    graph.deduplicate_states();
 
-      // If the state may not have a next state to go to, it cannot be an early match
-      if !state_data.can_error() {
-        let child_state_types = state_data
-          .iter_children()
-          .map(|child_state| {
-            let child_state_data = graph.get_state(child_state);
-            child_state_data.state_type.accept
-          })
-          .collect::<HashSet<_>>();
+    Ok(graph)
+  }
 
-        let child_state_types_vec = child_state_types.into_iter().collect::<Vec<_>>();
-
-        // If all children match the same leaf, this state is an early accepted state
-        if let &[Some(leaf_id)] = &*child_state_types_vec {
-          graph.states[state.0].state_type.early = Some(leaf_id);
+  fn mark_early_accepts(&mut self) {
+    let decisions = self
+      .states()
+      .filter_map(|(state, state_data)| {
+        if state_data.can_error() {
+          return None;
         }
+
+        let mut child_accepts = state_data
+          .iter_children()
+          .map(|child| self.get_state(child).state_type.accept)
+          .collect::<HashSet<_>>()
+          .into_iter();
+
+        match (child_accepts.next(), child_accepts.next()) {
+          (Some(Some(leaf_id)), None) => Some((state, leaf_id)),
+          _ => None,
+        }
+      })
+      .collect::<Vec<_>>();
+
+    for (state, state_data) in self.states_mut() {
+      if let Ok(decision) = decisions.binary_search_by_key(&state, |(state, _leaf)| *state) {
+        state_data.state_type.early = Some(decisions[decision].1);
       }
     }
+  }
 
-    // Remove late matches when all incoming edges contain the early match since they are
-    // unnecessary in this case.
-    for state in graph.iter_states() {
-      let state_data = graph.get_state(state);
-      if let Some(leaf_id) = state_data.state_type.accept {
-        if state_data
+  fn remove_redundant_accepts(&mut self) {
+    let redundant = self
+      .states()
+      .filter_map(|(state, state_data)| {
+        let leaf_id = state_data.state_type.accept?;
+        state_data
           .backward
           .iter()
-          .all(|&back_state| graph.get_state(back_state).state_type.early == Some(leaf_id))
-        {
-          graph.states[state.0].state_type.accept = None;
-        }
-      }
-    }
-
-    // Prune dead ends (states that do not alter the context and do not lead to a state that
-    // does).
-
-    // Set up the visit stack with any state that is accepted (and therefore changes the
-    // current context).
-    let mut visit_stack = graph
-      .iter_states()
-      .filter(|state| graph.get_state(*state).state_type.early_or_accept().is_some())
+          .all(|&parent| self.get_state(parent).state_type.early == Some(leaf_id))
+          .then_some(state)
+      })
       .collect::<Vec<_>>();
-    // Don't remove the graph root (only happens when there are no leaves)
-    visit_stack.push(graph.root);
-    let mut reach_accept = visit_stack.iter().cloned().collect::<HashSet<_>>();
+
+    for (state, state_data) in self.states_mut() {
+      if redundant.binary_search(&state).is_ok() {
+        state_data.state_type.accept = None;
+      }
+    }
+  }
+
+  fn prune_dead_ends(&mut self) {
+    let mut visit_stack = self
+      .states()
+      .filter_map(|(state, data)| data.state_type.early_or_accept().map(|_| state))
+      .collect::<Vec<_>>();
+
+    // The root is retained even for a graph with no leaves.
+    visit_stack.push(self.root);
+    let mut reaches_accept = visit_stack.iter().copied().collect::<HashSet<_>>();
+
     while let Some(state) = visit_stack.pop() {
-      // Traverse the graph backwards to include any parents of visited nodes in the set of
-      // nodes that can reach an accept state.
-      for parent in &graph.get_state(state).backward {
-        if reach_accept.insert(*parent) {
-          visit_stack.push(*parent);
+      for &parent in &self.get_state(state).backward {
+        if reaches_accept.insert(parent) {
+          visit_stack.push(parent);
         }
       }
     }
 
-    // Now that we have a set of non-dead states, we can remove edges going to dead states.
-    for state in graph.iter_states() {
-      let state_data = &mut graph.states[state.0];
-      state_data.normal.retain(|(_bc, next_state)| reach_accept.contains(next_state));
-
-      state_data.eoi = state_data.eoi.filter(|state| reach_accept.contains(state));
-
+    for (_state, state_data) in self.states_mut() {
+      state_data.normal.retain(|(_bytes, target)| reaches_accept.contains(target));
+      state_data.eoi = state_data.eoi.filter(|target| reaches_accept.contains(target));
       state_data.backward.clear();
     }
 
-    // And then remove dead states from the graph entirely.
-    graph.retain_states(&reach_accept, true);
+    self.retain_states(&reaches_accept, true);
+  }
 
-    // Now we can deduplicate states based on their edges.
+  fn deduplicate_states(&mut self) {
     loop {
-      let graph_size = graph.states.len();
+      let previous_len = self.states.len();
+      let rewrites = {
+        let mut canonical = HashMap::new();
+        let mut rewrites = HashMap::new();
 
-      // A map between a states representation and the canonical State index assigned to it.
-      let mut state_indexes = HashMap::new();
-      // A map of rewrites (key should be rewritten to value in the deduplicated graph).
-      let mut state_lookup = HashMap::new();
-
-      for state in graph.iter_states() {
-        let state_data = &graph.states[state.0];
-        if let Entry::Vacant(e) = state_indexes.entry(state_data) {
-          // State's representation wasn't in state_indexes, state becomes the canonical
-          // index
-          e.insert(state);
-        } else {
-          // State's representation is a duplicate, rewrite it to the canonical one
-          state_lookup.insert(state, state_indexes[&state_data]);
+        for (state, state_data) in self.states() {
+          match canonical.entry(state_data) {
+            Entry::Vacant(entry) => {
+              entry.insert(state);
+            }
+            Entry::Occupied(entry) => {
+              rewrites.insert(state, *entry.get());
+            }
+          }
         }
-      }
 
-      // Perform the state_lookup rewrites
-      graph.rewrite_states(&state_lookup);
+        rewrites
+      };
 
-      // Remove the duplicate states
-      graph.retain_states(&state_lookup.keys().cloned().collect(), false);
+      self.rewrite_states(&rewrites);
+      self.retain_states(&rewrites.keys().copied().collect(), false);
 
-      if graph.states.len() == graph_size {
-        // No more deduplication possible
+      if self.states.len() == previous_len {
         break;
       }
     }
-
-    Ok(graph)
   }
 
   /// Get the [StateType] of a [State] from the cache, or calculate it if it isn't present in the
@@ -618,7 +667,8 @@ impl Graph {
   /// Retains only the states in `states` if `keep` is true, otherwise removes them.
   fn retain_states(&mut self, states: &HashSet<State>, keep: bool) {
     let rewrite_map: HashMap<State, State> = self
-      .iter_states()
+      .states()
+      .map(|(state, _data)| state)
       .filter(|state| states.contains(state) == keep)
       .enumerate()
       .map(|(new_idx, old_state)| (old_state, State(new_idx)))
@@ -637,43 +687,25 @@ impl Graph {
   /// Rewrites all edges in the graph. Any edge that went to a key state in `rewrites` is changed to
   /// point to the corresponding value state in `rewrites`.
   fn rewrite_states(&mut self, rewrites: &HashMap<State, State>) {
-    for state in self.iter_states() {
-      let state_data = &mut self.states[state.0];
-      // Replace all states with their deduplicated version
-      // Also detect duplicated edges (created by rewrites)
-      let mut edge_dedup = HashMap::<State, ByteClass>::new();
-      for (bc, next_state) in std::mem::take(&mut state_data.normal) {
-        let next_state = *rewrites.get(&next_state).unwrap_or(&next_state);
-        match edge_dedup.entry(next_state) {
-          Entry::Occupied(mut entry) => {
-            entry.get_mut().merge(&bc);
-          }
-          Entry::Vacant(entry) => {
-            entry.insert(bc);
-          }
-        }
-      }
-      state_data.set_normal_edges(edge_dedup);
-
-      if let Some(eoi_state) = &mut state_data.eoi {
-        if let Some(new_eoi_state) = rewrites.get(eoi_state) {
-          *eoi_state = *new_eoi_state;
-        }
-      }
+    for (_state, state_data) in self.states_mut() {
+      state_data.rewrite_edges(rewrites);
     }
 
-    if let Some(new_root) = rewrites.get(&self.root) {
-      self.root = *new_root;
-    }
+    self.root = remap_state(self.root, rewrites);
   }
+}
+
+/// Resolve a state through a rewrite map, retaining unmapped states unchanged.
+fn remap_state(state: State, rewrites: &HashMap<State, State>) -> State {
+  rewrites.get(&state).copied().unwrap_or(state)
 }
 
 impl fmt::Display for Graph {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     let graph_rendered = self
-      .iter_states()
-      .map(|state| {
-        let transitions = format!("{:#}", self.get_state(state));
+      .states()
+      .map(|(state, state_data)| {
+        let transitions = format!("{state_data:#}");
         let indented = transitions
           .lines()
           .enumerate()
@@ -686,5 +718,163 @@ impl fmt::Display for Graph {
       .join("\n");
 
     f.write_str(&graph_rendered)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use proc_macro2::Span;
+
+  use super::*;
+  use crate::pattern::Pattern;
+
+  fn leaf(source: &str, unicode: bool, priority: usize) -> Leaf {
+    let pattern = Pattern::compile(false, source, source.to_owned(), unicode, false).expect("test pattern should compile");
+    Leaf::new(Span::call_site(), pattern).priority(priority)
+  }
+
+  fn byte_class(bytes: impl IntoIterator<Item = u8>) -> ByteClass {
+    let mut byte_class = ByteClass::new();
+    for byte in bytes {
+      byte_class.add_byte(byte);
+    }
+    byte_class
+  }
+
+  #[test]
+  fn byte_class_extends_contiguous_ranges_and_separates_gaps() {
+    let bytes = byte_class([u8::MIN, 1, 3, u8::MAX]);
+
+    assert_eq!(bytes.ranges, vec![u8::MIN..=1, 3..=3, u8::MAX..=u8::MAX]);
+  }
+
+  #[test]
+  fn comparisons_merge_one_byte_holes_and_preserve_larger_gaps() {
+    let comparisons = byte_class([1, 3, 6, 7]).impl_with_cmp();
+
+    assert_eq!(comparisons.len(), 2);
+    assert_eq!(comparisons[0].range, 1..=3);
+    assert_eq!(comparisons[0].except, vec![2]);
+    assert_eq!(comparisons[1].range, 6..=7);
+    assert!(comparisons[1].except.is_empty());
+  }
+
+  #[test]
+  fn edge_rewrites_map_known_targets_preserve_unknown_targets_and_merge_convergence() {
+    let mut state_data = StateData {
+      normal: vec![
+        (byte_class(*b"a"), State(1)),
+        (byte_class(*b"b"), State(2)),
+        (byte_class(*b"c"), State(3)),
+      ],
+      eoi: Some(State(4)),
+      ..StateData::default()
+    };
+    let rewrites = HashMap::from([(State(1), State(7)), (State(2), State(7)), (State(4), State(8))]);
+
+    state_data.rewrite_edges(&rewrites);
+
+    assert_eq!(state_data.normal.len(), 2);
+    assert_eq!(state_data.normal[0], (byte_class(*b"c"), State(3)));
+    assert_eq!(state_data.normal[1], (byte_class(*b"ab"), State(7)));
+    assert_eq!(state_data.eoi, Some(State(8)));
+
+    let mut unmapped_eoi = StateData {
+      eoi: Some(State(9)),
+      ..StateData::default()
+    };
+    unmapped_eoi.rewrite_edges(&rewrites);
+    assert_eq!(unmapped_eoi.eoi, Some(State(9)));
+  }
+
+  #[test]
+  fn state_remapping_has_mapped_and_identity_polarities() {
+    let rewrites = HashMap::from([(State(1), State(2))]);
+
+    assert_eq!(remap_state(State(1), &rewrites), State(2));
+    assert_eq!(remap_state(State(3), &rewrites), State(3));
+  }
+
+  #[test]
+  fn state_data_alternate_format_includes_edges_while_plain_format_omits_them() {
+    let state_data = StateData {
+      normal: vec![(byte_class(*b"a"), State(1))],
+      eoi: Some(State(2)),
+      ..StateData::default()
+    };
+
+    assert_eq!(format!("{state_data}"), "StateData()");
+
+    let alternate = format!("{state_data:#}");
+    assert!(alternate.contains("a => state1"));
+    assert!(alternate.contains("EOI => state2"));
+  }
+
+  #[test]
+  fn total_byte_pattern_marks_early_and_removes_redundant_late_accept() {
+    let graph = Graph::new(vec![leaf("(?s:.)", false, 1)], Config {
+      utf8_mode: false
+    })
+    .expect("test graph should compile");
+
+    let root = graph.get_state(graph.root());
+    assert!(!root.can_error());
+    let [(_bytes, target)] = root.normal.as_slice() else {
+      panic!("total byte pattern should have one root transition");
+    };
+    assert_eq!(graph.get_state(*target).state_type.early, Some(LeafId(0)));
+    assert!(graph.states().all(|(_state, data)| data.state_type.accept.is_none()));
+  }
+
+  #[test]
+  fn plain_literal_keeps_root_fallible_and_eliminates_redundant_late_accept() {
+    let graph = Graph::new(vec![leaf("a", true, 2)], Config {
+      utf8_mode: true
+    })
+    .expect("test graph should compile");
+
+    let root = graph.get_state(graph.root());
+    assert!(root.can_error());
+    assert_eq!(root.state_type.early, None);
+    assert!(graph.states().any(|(_state, data)| data.state_type.early == Some(LeafId(0))));
+    assert!(graph.states().all(|(_state, data)| data.state_type.accept.is_none()));
+  }
+
+  #[test]
+  fn optimized_graph_preserves_dense_reachable_unique_state_invariants() {
+    let graph = Graph::new(
+      vec![
+        leaf("ab", true, 4),
+        leaf("a+", true, 3),
+        leaf("[0-9]+", true, 2),
+        leaf("_", true, 1),
+      ],
+      Config {
+        utf8_mode: true
+      },
+    )
+    .expect("test graph should compile");
+
+    let state_count = graph.states().len();
+    assert!(graph.root().index() < state_count);
+
+    for (_state, data) in graph.states() {
+      assert!(data.iter_children().all(|target| target.index() < state_count));
+      assert!(data.backward.is_empty());
+    }
+
+    let mut reachable = HashSet::from([graph.root()]);
+    let mut visit_stack = vec![graph.root()];
+    while let Some(state) = visit_stack.pop() {
+      for child in graph.get_state(state).iter_children() {
+        if reachable.insert(child) {
+          visit_stack.push(child);
+        }
+      }
+    }
+    assert_eq!(reachable.len(), state_count);
+
+    let unique = graph.states().map(|(_state, data)| data).collect::<HashSet<_>>();
+    assert_eq!(unique.len(), state_count);
   }
 }

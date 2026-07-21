@@ -1,6 +1,6 @@
 [dependencies]
 anyhow = { workspace = true }
-clap = { workspace = true, features = ["derive"] }
+clap = { workspace = true }
 fs-err = { workspace = true }
 logos-codegen = { workspace = true }
 proc-macro2 = { workspace = true }

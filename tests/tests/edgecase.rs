@@ -28,35 +28,46 @@ mod numbers {
 
   #[derive(Logos, Debug, Clone, Copy, PartialEq)]
   #[logos(skip r"[ \t\n\f]+")]
-  enum Token {
+  enum NumericLiteral {
     #[regex(r"[0-9][0-9_]*")]
-    LiteralUnsignedNumber,
+    UnsignedInteger,
 
     #[regex(r"[0-9][0-9_]*\.[0-9][0-9_]*[TGMKkmupfa]")]
-    LiteralRealNumberDotScaleChar,
+    ScaledDecimal,
 
     #[regex(r"[0-9][0-9_]*\.[0-9][0-9_]*[eE][+-]?[0-9][0-9_]*")]
-    LiteralRealNumberDotExp,
+    ScientificDecimal,
 
     #[regex(r"[0-9][0-9_]*[TGMKkmupfa]")]
-    LiteralRealNumberScaleChar,
+    ScaledInteger,
 
     #[regex(r"[0-9][0-9_]*[eE][+-]?[0-9][0-9_]*")]
-    LiteralRealNumberExp,
+    ScientificInteger,
 
     #[regex(r"[0-9][0-9_]*\.[0-9][0-9_]*")]
-    LiteralRealNumberDot,
+    Decimal,
   }
 
   #[test]
-  fn numbers() {
+  fn overlapping_numeric_forms_select_the_complete_match() {
     assert_lex("42.42 42 777777K 90e+8 42.42m 77.77e-29", &[
-      (Ok(Token::LiteralRealNumberDot), "42.42", 0..5),
-      (Ok(Token::LiteralUnsignedNumber), "42", 6..8),
-      (Ok(Token::LiteralRealNumberScaleChar), "777777K", 9..16),
-      (Ok(Token::LiteralRealNumberExp), "90e+8", 17..22),
-      (Ok(Token::LiteralRealNumberDotScaleChar), "42.42m", 23..29),
-      (Ok(Token::LiteralRealNumberDotExp), "77.77e-29", 30..39),
+      (Ok(NumericLiteral::Decimal), "42.42", 0..5),
+      (Ok(NumericLiteral::UnsignedInteger), "42", 6..8),
+      (Ok(NumericLiteral::ScaledInteger), "777777K", 9..16),
+      (Ok(NumericLiteral::ScientificInteger), "90e+8", 17..22),
+      (Ok(NumericLiteral::ScaledDecimal), "42.42m", 23..29),
+      (Ok(NumericLiteral::ScientificDecimal), "77.77e-29", 30..39),
+    ])
+  }
+
+  #[test]
+  fn incomplete_decimal_and_exponent_forms_recover_after_valid_prefixes() {
+    assert_lex("42. 90e+", &[
+      (Ok(NumericLiteral::UnsignedInteger), "42", 0..2),
+      (Err(()), ".", 2..3),
+      (Ok(NumericLiteral::UnsignedInteger), "90", 4..6),
+      (Err(()), "e", 6..7),
+      (Err(()), "+", 7..8),
     ])
   }
 }
