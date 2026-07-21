@@ -23,49 +23,51 @@
 //! }
 //! ```
 
-/* ANCHOR: all */
-use logos::{Lexer, Logos, Skip};
+// ANCHOR: all
 use std::env;
 use std::fs;
 
-/* ANCHOR: callbacks */
+use logos::Lexer;
+use logos::Logos;
+use logos::Skip;
+
+// ANCHOR: callbacks
 /// Update the line count and the char index.
 fn newline_callback(lex: &mut Lexer<Token>) -> Skip {
-    lex.extras.0 += 1;
-    lex.extras.1 = lex.span().end;
-    Skip
+  lex.extras.0 += 1;
+  lex.extras.1 = lex.span().end;
+  Skip
 }
 
 /// Compute the line and column position for the current word.
 fn word_callback(lex: &mut Lexer<Token>) -> (usize, usize) {
-    let line = lex.extras.0;
-    let column = lex.span().start - lex.extras.1;
+  let line = lex.extras.0;
+  let column = lex.span().start - lex.extras.1;
 
-    (line, column)
+  (line, column)
 }
-/* ANCHOR_END: callbacks */
+// ANCHOR_END: callbacks
 
-/* ANCHOR: tokens */
+// ANCHOR: tokens
 /// Simple tokens to retrieve words and their location.
 #[derive(Debug, Logos)]
 #[logos(extras = (usize, usize))]
 #[logos(skip(r"\n", newline_callback))]
 enum Token {
-    #[regex(r"\w+", word_callback)]
-    Word((usize, usize)),
+  #[regex(r"\w+", word_callback)]
+  Word((usize, usize)),
 }
-/* ANCHOR_END: tokens */
+// ANCHOR_END: tokens
 
 fn main() {
-    let src = fs::read_to_string(env::args().nth(1).expect("Expected file argument"))
-        .expect("Failed to read file");
+  let src = fs::read_to_string(env::args().nth(1).expect("Expected file argument")).expect("Failed to read file");
 
-    let mut lex = Token::lexer(src.as_str());
+  let mut lex = Token::lexer(src.as_str());
 
-    while let Some(token) = lex.next() {
-        if let Ok(Token::Word((line, column))) = token {
-            println!("Word '{}' found at ({}, {})", lex.slice(), line, column);
-        }
+  while let Some(token) = lex.next() {
+    if let Ok(Token::Word((line, column))) = token {
+      println!("Word '{}' found at ({}, {})", lex.slice(), line, column);
     }
+  }
 }
-/* ANCHOR_END: all */
+// ANCHOR_END: all

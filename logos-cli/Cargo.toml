@@ -1,15 +1,15 @@
 [dependencies]
-anyhow = "1.0.57"
-clap = {version = "3.1.18", features = ["derive"]}
-fs-err = "2.7.0"
-logos-codegen = {version = "0.16.1", path = "../logos-codegen"}
-proc-macro2 = "1.0.39"
+anyhow = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+fs-err = { workspace = true }
+logos-codegen = { workspace = true }
+proc-macro2 = { workspace = true }
 
 [dev-dependencies]
-assert_cmd = "2.0.4"
-assert_fs = "1.0.7"
-insta = "1.43.1"
-predicates = "2.1.1"
+assert_cmd = { workspace = true }
+assert_fs = { workspace = true }
+insta = { workspace = true }
+predicates = { workspace = true }
 
 [features]
 # Enables debug messages

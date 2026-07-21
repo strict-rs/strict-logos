@@ -6,8 +6,8 @@ use logos::Logos;
 
 #[derive(Logos)]
 enum _Token {
-    #[regex("[0-9]+")]
-    Number,
-    #[token("+")]
-    Plus,
+  #[regex("[0-9]+")]
+  Number,
+  #[token("+")]
+  Plus,
 }

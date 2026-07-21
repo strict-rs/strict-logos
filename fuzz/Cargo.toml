@@ -5,9 +5,9 @@ publish = false
 rust-version.workspace = true
 
 [dependencies]
-afl = "0.15"
-arbitrary = "1.3"
-logos-codegen = { path = "../logos-codegen", features = ["fuzzing"] }
+afl = { workspace = true }
+arbitrary = { workspace = true }
+logos-codegen = { workspace = true, features = ["fuzzing"] }
 
 [package.metadata.release]
 shared-version = true

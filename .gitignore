@@ -1,7 +1,38 @@
-target
-tests/target-cfg/target
-/book/book
+# Cargo / rust
+/target/
 **/*.rs.bk
+**/*.rmeta
+**/target/
+/*.rlib
 
-# ignore output fuzzing
-out
+# Coverage reports (written by `template coverage`)
+cov/
+/report/
+
+# Code metrics (written by `template cq`)
+/metrics/
+
+# Mutation testing output (written by `template mutants`)
+/mutants.out/
+/mutants.out.old/
+
+# Rustfmt backup
+**/*.bk
+
+# Intentionally do not lock
+Cargo.lock
+
+# Editor / IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+*~
+
+# Env overrides
+.envrc
+.direnv/

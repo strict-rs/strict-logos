@@ -3,10 +3,10 @@ edition.workspace = true
 name = "tests"
 publish = false
 rust-version.workspace = true
-version = "0.0.0"
+version.workspace = true
 
 [dependencies]
-logos = { path = ".." }
+logos = { workspace = true }
 
 [features]
 forbid_unsafe = [
@@ -20,8 +20,8 @@ state_machine_codegen = [
 ]
 
 [dev-dependencies]
-trybuild = { version = "1.0.114" }
-criterion = { version = "2.10.1", package = "codspeed-criterion-compat" }
+trybuild = { workspace = true }
+criterion = { workspace = true, package = "codspeed-criterion-compat" }
 
 [package.metadata.release]
 release = false

@@ -1,67 +1,71 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
+use criterion::Criterion;
+use criterion::Throughput;
+use criterion::black_box;
+use criterion::criterion_group;
+use criterion::criterion_main;
 use logos::Logos;
 
 #[derive(Debug, Clone, Copy, PartialEq, Logos)]
 pub enum Token {
-    #[regex(r"[ \n\t\f]", logos::skip)]
-    InvalidToken,
+  #[regex(r"[ \n\t\f]", logos::skip)]
+  InvalidToken,
 
-    #[regex("[a-zA-Z_$][a-zA-Z0-9_$]*")]
-    Identifier,
+  #[regex("[a-zA-Z_$][a-zA-Z0-9_$]*")]
+  Identifier,
 
-    #[regex(r#""([^"\\]|\\t|\\u|\\n|\\")*""#)]
-    String,
+  #[regex(r#""([^"\\]|\\t|\\u|\\n|\\")*""#)]
+  String,
 
-    #[token("private")]
-    Private,
+  #[token("private")]
+  Private,
 
-    #[token("primitive")]
-    Primitive,
+  #[token("primitive")]
+  Primitive,
 
-    #[token("protected")]
-    Protected,
+  #[token("protected")]
+  Protected,
 
-    #[token("in")]
-    In,
+  #[token("in")]
+  In,
 
-    #[token("instanceof")]
-    Instanceof,
+  #[token("instanceof")]
+  Instanceof,
 
-    #[token(".")]
-    Accessor,
+  #[token(".")]
+  Accessor,
 
-    #[token("...")]
-    Ellipsis,
+  #[token("...")]
+  Ellipsis,
 
-    #[token("(")]
-    ParenOpen,
+  #[token("(")]
+  ParenOpen,
 
-    #[token(")")]
-    ParenClose,
+  #[token(")")]
+  ParenClose,
 
-    #[token("{")]
-    BraceOpen,
+  #[token("{")]
+  BraceOpen,
 
-    #[token("}")]
-    BraceClose,
+  #[token("}")]
+  BraceClose,
 
-    #[token("+")]
-    OpAddition,
+  #[token("+")]
+  OpAddition,
 
-    #[token("++")]
-    OpIncrement,
+  #[token("++")]
+  OpIncrement,
 
-    #[token("=")]
-    OpAssign,
+  #[token("=")]
+  OpAssign,
 
-    #[token("==")]
-    OpEquality,
+  #[token("==")]
+  OpEquality,
 
-    #[token("===")]
-    OpStrictEquality,
+  #[token("===")]
+  OpStrictEquality,
 
-    #[token("=>")]
-    FatArrow,
+  #[token("=>")]
+  FatArrow,
 }
 
 static SOURCE: &str = "
@@ -97,57 +101,51 @@ foobar(protected primitive private instanceof in) { + ++ = == === => }
 foobar(protected primitive private instanceof in) { + ++ = == === => }
 ";
 
-static IDENTIFIERS: &str = "It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton \
-                            It was the year when they finally immanentized the Eschaton";
+static IDENTIFIERS: &str =
+  "It was the year when they finally immanentized the Eschaton It was the year when they finally immanentized the Eschaton It was the \
+   year when they finally immanentized the Eschaton It was the year when they finally immanentized the Eschaton It was the year when they \
+   finally immanentized the Eschaton It was the year when they finally immanentized the Eschaton It was the year when they finally \
+   immanentized the Eschaton It was the year when they finally immanentized the Eschaton It was the year when they finally immanentized \
+   the Eschaton It was the year when they finally immanentized the Eschaton It was the year when they finally immanentized the Eschaton \
+   It was the year when they finally immanentized the Eschaton It was the year when they finally immanentized the Eschaton";
 
 static STRINGS: &str = r#""tree" "to" "a" "graph" "that can" "more adequately represent" "loops and arbitrary state jumps" "with\"\"\"out" "the\n\n\n\n\n" "expl\"\"\"osive" "nature\"""of trying to build up all possible permutations in a tree." "tree" "to" "a" "graph" "that can" "more adequately represent" "loops and arbitrary state jumps" "with\"\"\"out" "the\n\n\n\n\n" "expl\"\"\"osive" "nature\"""of trying to build up all possible permutations in a tree." "tree" "to" "a" "graph" "that can" "more adequately represent" "loops and arbitrary state jumps" "with\"\"\"out" "the\n\n\n\n\n" "expl\"\"\"osive" "nature\"""of trying to build up all possible permutations in a tree." "tree" "to" "a" "graph" "that can" "more adequately represent" "loops and arbitrary state jumps" "with\"\"\"out" "the\n\n\n\n\n" "expl\"\"\"osive" "nature\"""of trying to build up all possible permutations in a tree.""#;
 
 static CANDIDATES: [(&str, &str); 3] = [
-    ("identifiers", IDENTIFIERS),
-    ("keywords_operators_and_punctators", SOURCE),
-    ("strings", STRINGS),
+  ("identifiers", IDENTIFIERS),
+  ("keywords_operators_and_punctators", SOURCE),
+  ("strings", STRINGS),
 ];
 
 #[allow(unused_must_use)]
 fn iterate(s: &str) {
-    let mut lex = Token::lexer(s);
+  let mut lex = Token::lexer(s);
 
-    while let Some(token) = lex.next() {
-        black_box(token);
-    }
+  while let Some(token) = lex.next() {
+    black_box(token);
+  }
 }
 
 fn count_ok(s: &str) -> usize {
-    Token::lexer(s).filter_map(|res| res.ok()).count()
+  Token::lexer(s).filter_map(|res| res.ok()).count()
 }
 
 fn bench_iterate(c: &mut Criterion) {
-    let mut group = c.benchmark_group("iterate");
+  let mut group = c.benchmark_group("iterate");
 
-    for (name, source) in CANDIDATES {
-        group.throughput(Throughput::Bytes(source.len() as u64));
-        group.bench_with_input(name, &source, |b, &s| b.iter(|| iterate(s)));
-    }
+  for (name, source) in CANDIDATES {
+    group.throughput(Throughput::Bytes(source.len() as u64));
+    group.bench_with_input(name, &source, |b, &s| b.iter(|| iterate(s)));
+  }
 }
 
 fn bench_count_ok(c: &mut Criterion) {
-    let mut group = c.benchmark_group("count_ok");
+  let mut group = c.benchmark_group("count_ok");
 
-    for (name, source) in CANDIDATES {
-        group.throughput(Throughput::Bytes(source.len() as u64));
-        group.bench_with_input(name, &source, |b, &s| b.iter(|| count_ok(s)));
-    }
+  for (name, source) in CANDIDATES {
+    group.throughput(Throughput::Bytes(source.len() as u64));
+    group.bench_with_input(name, &source, |b, &s| b.iter(|| count_ok(s)));
+  }
 }
 
 criterion_group!(benches, bench_iterate, bench_count_ok);

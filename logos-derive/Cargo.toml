@@ -1,5 +1,5 @@
 [dependencies]
-logos-codegen = {version = "0.16.1", path = "../logos-codegen"}
+logos-codegen = { workspace = true }
 
 [features]
 # Enables debug messages

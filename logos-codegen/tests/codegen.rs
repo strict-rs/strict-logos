@@ -1,5 +1,7 @@
+use std::error::Error;
+use std::path::PathBuf;
+
 use insta::assert_snapshot;
-use std::{error::Error, path::PathBuf};
 use syn::parse_file;
 
 #[rstest::rstest]
@@ -17,27 +19,26 @@ use syn::parse_file;
 #[case("multiple_lifetime_failure")]
 #[case("explicit_lifetime_not_found")]
 pub fn test_codegen(#[case] fixture: &str) -> Result<(), Box<dyn Error>> {
-    let codegen_alg = if cfg!(feature = "state_machine_codegen") {
-        "state_machine"
-    } else {
-        "tailcall"
-    };
-    let label = format!("{fixture}-{codegen_alg}");
-    println!("Running case {label}");
+  let codegen_alg = if cfg!(feature = "state_machine_codegen") {
+    "state_machine"
+  } else {
+    "tailcall"
+  };
+  let label = format!("{fixture}-{codegen_alg}");
+  println!("Running case {label}");
 
-    let input_dir_path = [env!("CARGO_MANIFEST_DIR"), "tests", "data", "codegen"]
-        .iter()
-        .collect::<PathBuf>();
+  let input_dir_path = [env!("CARGO_MANIFEST_DIR"), "tests", "data", "codegen"]
+    .iter()
+    .collect::<PathBuf>();
 
-    let input_path = input_dir_path.join(format!("{fixture}.rs"));
-    let input = std::fs::read_to_string(input_path)?;
+  let input_path = input_dir_path.join(format!("{fixture}.rs"));
+  let input = std::fs::read_to_string(input_path)?;
 
-    let generated = logos_codegen::generate(input.parse()?).to_string();
+  let generated = logos_codegen::generate(input.parse()?).to_string();
 
-    let formatted =
-        prettyplease::unparse(&parse_file(&generated).expect("Logos output is unparseable"));
+  let formatted = prettyplease::unparse(&parse_file(&generated).expect("Logos output is unparseable"));
 
-    assert_snapshot!(label, formatted);
+  assert_snapshot!(label, formatted);
 
-    Ok(())
+  Ok(())
 }
