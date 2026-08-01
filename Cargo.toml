@@ -131,5 +131,7 @@ rstest = "0.26.1"
 prettyplease = "0.3.0"
 ariadne = { version = "0.6", features = ["auto-color"] }
 chumsky = { version = "0.13.0" }
-trybuild = { version = "1.0.118" }
+trybuild = { version = "1.0.118", git = "https://github.com/strict-rs/strict-trybuild.git", branch = "strict" }
 criterion = { version = "5.0.1", package = "codspeed-criterion-compat" }
+template-core = { version = "0.3.0", git = "https://github.com/earthlings-dev/template-rs.git", branch = "main" }
+template-stask = { version = "0.3.0", git = "https://github.com/earthlings-dev/template-rs.git", branch = "main" }

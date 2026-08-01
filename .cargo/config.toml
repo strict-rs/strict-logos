@@ -5,10 +5,10 @@
 # in the justfile.
 
 [alias]
-# Repository-specific extensions live in the `xtask` crate. `cargo xtask x`
-# expands to `cargo run --package xtask --quiet -- x`; standard workflows use
+# Repository-specific extensions live in the `stask` crate. `cargo stask x`
+# expands to `cargo run --package stask --quiet -- x`; standard workflows use
 # the installed `template` binary instead.
-xtask   = ["run", "--package", "xtask", "--quiet", "--"]
+stask   = ["run", "--package", "stask", "--quiet", "--"]
 
 # Low-level Cargo primitives retained for direct diagnostic use.
 xtest   = ["test",   "--workspace", "--all-targets", "--all-features"]

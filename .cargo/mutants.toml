@@ -136,7 +136,7 @@ minimum_test_timeout = 30
 #
 # examine_globs NARROWS what gets mutated. By default cargo-mutants mutates every
 # source file — in this template that is ALREADY everything under `crates/` and
-# `xtask/` (the only workspace members), so the default run covers both product
+# `stask/` (the only workspace members), so the default run covers both product
 # crates and the repository-specific extension runner. Set this only to mutate
 # a SUBSET. Caveat: it acts
 # as a floor — a CLI `-f <glob>` is UNIONED onto it, not a replacement, so if these
@@ -164,7 +164,7 @@ minimum_test_timeout = 30
 #   returns but does NOT inject Err variants. Each expr must evaluate to the
 #   error type AT THE MUTATION SITE and be valid there; do NOT wrap it in `Err(…)`
 #   (cargo-mutants adds that); values that don't compile are silently dropped.
-#     error_values = ["crate::error::XtaskError::ParseFailed"]
+#     error_values = ["crate::error::StaskError::ParseFailed"]
 #
 # skip_calls / skip_calls_defaults: do NOT mutate the ARGUMENTS passed to calls
 #   of the named functions/methods (matched on the final path component, ignoring
