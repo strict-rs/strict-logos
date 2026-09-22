@@ -189,6 +189,8 @@ impl Graph {
 
 #[cfg(test)]
 mod tests {
+  use std::iter;
+
   use insta::assert_snapshot;
   use proc_macro2::Span;
 
@@ -205,7 +207,7 @@ mod tests {
   #[test]
   fn range_fmt_single_ascii_byte() {
     let r = ByteClass {
-      ranges: vec![0x6C..=0x6C]
+      ranges: iter::once(0x6C..=0x6C).collect(),
     };
     assert_snapshot!(fmt_range::<Dot>(&r), @"l");
     assert_snapshot!(fmt_range::<Mermaid>(&r), @"l");
@@ -214,7 +216,7 @@ mod tests {
   #[test]
   fn range_fmt_ascii_bytes() {
     let r = ByteClass {
-      ranges: vec![0x61..=0x7A]
+      ranges: iter::once(0x61..=0x7A).collect(),
     };
     assert_snapshot!(fmt_range::<Dot>(&r), @"a..=z");
     assert_snapshot!(fmt_range::<Mermaid>(&r), @"a..=z");
@@ -223,13 +225,13 @@ mod tests {
   #[test]
   fn range_fmt_single_escaped_ascii_byte() {
     let r = ByteClass {
-      ranges: vec![0x22..=0x22]
+      ranges: iter::once(0x22..=0x22).collect(),
     };
     assert_snapshot!(fmt_range::<Dot>(&r), @r###"\\\""###);
     assert_snapshot!(fmt_range::<Mermaid>(&r), @r###"\\&quot"###);
 
     let r = ByteClass {
-      ranges: vec![0x5C..=0x5C]
+      ranges: iter::once(0x5C..=0x5C).collect(),
     };
     assert_snapshot!(fmt_range::<Dot>(&r), @r###"\\\\"###);
     assert_snapshot!(fmt_range::<Mermaid>(&r), @r###"\\\\"###);
@@ -238,7 +240,7 @@ mod tests {
   #[test]
   fn range_fmt_single_hex_byte() {
     let r = ByteClass {
-      ranges: vec![0x0A..=0x0A]
+      ranges: iter::once(0x0A..=0x0A).collect(),
     };
     assert_snapshot!(fmt_range::<Dot>(&r), @r###"\\n"###);
     assert_snapshot!(fmt_range::<Mermaid>(&r), @r###"\\n"###);
@@ -247,7 +249,7 @@ mod tests {
   #[test]
   fn range_fmt_hex_bytes() {
     let r = ByteClass {
-      ranges: vec![0x0A..=0x10]
+      ranges: iter::once(0x0A..=0x10).collect(),
     };
     assert_snapshot!(fmt_range::<Dot>(&r), @r###"\\n..=\\x10"###);
     assert_snapshot!(fmt_range::<Mermaid>(&r), @r###"\\n..=\\x10"###);

@@ -177,8 +177,8 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
   #[inline]
   pub fn slice(&self) -> <Token::Source as Source>::Slice<'source> {
     // SAFETY: in bounds if `token_start` and `token_end` are in bounds.
-    // * `token_start` is initially zero and is set to `token_end` in `next`, so it remains in bounds as
-    //   long as `token_end` remains in bounds.
+    // * `token_start` is initially zero and is set to `token_end` in `next`, so it remains in
+    //   bounds as long as `token_end` remains in bounds.
     // * `token_end` is initially zero and is only incremented in `bump`. `bump` will panic if
     //   `Source::is_boundary` is false.
     // * Thus safety is contingent on the correct implementation of the `is_boundary` method.

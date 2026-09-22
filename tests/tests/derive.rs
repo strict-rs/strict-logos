@@ -1,6 +1,8 @@
+/// Checks valid derives and the compiler diagnostics for invalid definitions.
 #[test]
-fn test_derive() {
-  let t = trybuild::TestCases::new();
-  t.pass("tests/ui/ok/*.rs");
-  t.compile_fail("tests/ui/err/*.rs");
+fn test_derive() -> Result<(), trybuild::TryBuildError> {
+  let mut cases = trybuild::TestCases::new();
+  cases.pass("tests/ui/ok/*.rs");
+  cases.compile_fail("tests/ui/err/*.rs");
+  cases.run()
 }
