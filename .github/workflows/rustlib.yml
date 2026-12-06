@@ -11,9 +11,10 @@ jobs:
   tests:
     name: Tests
     strategy:
+      fail-fast: false
       matrix:
         rust:
-        - 1.80.0 # current MSRV
+        - 1.100.0 # current MSRV
         - stable
         - nightly
         os:

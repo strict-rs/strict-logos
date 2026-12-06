@@ -210,13 +210,45 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
     Token2: Logos<'source, Source = Token::Source>,
     Token::Extras: Into<Token2::Extras>,
   {
+    self.morph_map_extras(Into::into)
+  }
+
+  /// Turn this lexer into a lexer for a new token type, replacing the extras
+  /// with the given value. The new lexer retains the current source, span,
+  /// and partial-input mode.
+  pub fn morph_with_extras<Token2>(self, extras: Token2::Extras) -> Lexer<'source, Token2>
+  where
+    Token2: Logos<'source, Source = Token::Source>,
+  {
+    self.morph_map_extras(|_| extras)
+  }
+
+  /// Turn this lexer into a lexer for a new token type, mapping the current
+  /// extras into the new ones with the provided closure. The new lexer retains
+  /// the current source, span, and partial-input mode.
+  pub fn morph_map_extras<Token2, F>(self, f: F) -> Lexer<'source, Token2>
+  where
+    Token2: Logos<'source, Source = Token::Source>,
+    F: FnOnce(Token::Extras) -> Token2::Extras,
+  {
     Lexer {
       source:      self.source,
       is_prefix:   self.is_prefix,
-      extras:      self.extras.into(),
+      extras:      f(self.extras),
       token_start: self.token_start,
       token_end:   self.token_end,
     }
+  }
+
+  /// Turn this lexer into a lexer for a new token type, replacing the extras
+  /// with their default value. The new lexer retains the current source, span,
+  /// and partial-input mode.
+  pub fn morph_default_extras<Token2>(self) -> Lexer<'source, Token2>
+  where
+    Token2: Logos<'source, Source = Token::Source>,
+    Token2::Extras: Default,
+  {
+    self.morph_with_extras(Token2::Extras::default())
   }
 
   /// Bumps the end of currently lexed token by `n` bytes.

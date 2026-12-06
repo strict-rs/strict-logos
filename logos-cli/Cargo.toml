@@ -10,6 +10,8 @@ assert_cmd = { workspace = true }
 assert_fs = { workspace = true }
 insta = { workspace = true }
 predicates = { workspace = true }
+strict-test-support = { workspace = true }
+thiserror = { workspace = true }
 
 [features]
 # Enables debug messages

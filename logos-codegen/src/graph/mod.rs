@@ -436,15 +436,15 @@ impl Graph {
       .map_err(|err| format!("Logos encountered an error compiling the NFA for this regex: {err}"))?;
 
     let dfa_config = DFA::config()
-            .accelerate(false)
-            // Turning byte classes on makes compilation go faster but makes the DFA
-            // representation harder to interpret
-            .byte_classes(!cfg!(feature = "debug"))
-            // I wasn't able to see a performance difference with this on, but it did
-            // make compiling the dfa in a large project take ~15 sec, so leaving it off
-            .minimize(false)
-            .match_kind(MatchKind::All)
-            .start_kind(StartKind::Anchored);
+      .accelerate(false)
+      // Turning byte classes on makes compilation go faster but makes the DFA
+      // representation harder to interpret
+      .byte_classes(!cfg!(feature = "debug"))
+      // I wasn't able to see a performance difference with this on, but it did
+      // make compiling the dfa in a large project take ~15 sec, so leaving it off
+      .minimize(false)
+      .match_kind(MatchKind::All)
+      .start_kind(StartKind::Anchored);
     let dfa = DFA::builder()
       .configure(dfa_config)
       .build_from_nfa(&nfa)

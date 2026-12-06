@@ -16,7 +16,7 @@ keywords = ["lexer", "lexical", "tokenizer", "parser", "no_std"]
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/maciejhirsz/logos"
-rust-version = "1.98"
+rust-version = "1.100"
 version = "0.17.0"
 include = ["build.rs", "/src/", "/examples/", "/tests/", "LICENSE-MIT", "LICENSE-APACHE"]
 
@@ -73,7 +73,7 @@ logos-derive = {version = "0.17.0", path = "./logos-derive", optional = true}
 
 [dev-dependencies]
 ariadne = {version = "0.6", features = ["auto-color"]}
-chumsky = {version = "0.13.0" }
+chumsky = {version = "0.14.2" }
 logos = { path = ".", features = ["export_derive"] }
 
 [[example]]
@@ -115,23 +115,28 @@ logos-derive = { version = "0.17.0", path = "./logos-derive" }
 logos-codegen = { version = "0.17.0", path = "./logos-codegen" }
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
-regex-automata = "0.4.18"
-regex-syntax = "0.8.11"
-syn = { version = "3.0.6", features = ["full", "visit-mut"] }
-anyhow = "1.0.104"
-clap = {version = "4.6.7", features = ["derive"] }
-fs-err = "3.3.1"
-afl = "0.18"
-arbitrary = "1.4"
+regex-automata = "0.4.19"
+regex-syntax = "0.8.12"
+syn = { version = "3.0.10", features = ["full", "visit-mut"] }
+anyhow = "1.0.105"
+clap = {version = "4.6.10", features = ["derive"] }
+fs-err = "3.3.2"
+afl = "0.19"
+arbitrary = "1.5"
 assert_cmd = "2.2.2"
 assert_fs = "1.1.4"
-insta = "1.48.0"
+insta = "1.49.0"
 predicates = "3.1.4"
-rstest = "0.27.0"
+rstest = "0.29.1"
 prettyplease = "0.3.0"
 ariadne = { version = "0.6", features = ["auto-color"] }
-chumsky = { version = "0.13.0" }
+chumsky = { version = "0.14.2" }
 trybuild = { version = "1.0.118", git = "https://github.com/strict-rs/strict-trybuild.git", branch = "strict" }
+strict-test-support = { version = "0.1.1", git = "https://github.com/earthlings-dev/strict-test-support-rs.git", branch = "main", default-features = false }
+thiserror = { version = "2.1.0", git = "https://github.com/strict-rs/strict-thiserror.git", branch = "strict" }
 criterion = { version = "5.0.2", package = "codspeed-criterion-compat" }
 template-core = { version = "0.3.0", git = "https://github.com/earthlings-dev/template-rs.git", branch = "main" }
 template-stask = { version = "0.3.0", git = "https://github.com/earthlings-dev/template-rs.git", branch = "main" }
+
+[patch.crates-io]
+chrono = { version = "0.5.0", git = "https://github.com/strict-rs/strict-chrono.git", branch = "strict" }
