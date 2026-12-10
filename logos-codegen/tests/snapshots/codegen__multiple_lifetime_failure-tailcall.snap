@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/codegen.rs
-expression: formatted
----
 #[automatically_derived]
 impl<'s, 'a> ::logos::Logos<'s> for Token<'s, 'a> {
     type Error = ();
@@ -16,14 +12,14 @@ impl<'s, 'a> ::logos::Logos<'s> for Token<'s, 'a> {
             {
                 ::core::compile_error!(
                     "Source lifetime must be explicitly specified when more than one lifetime is present\nUse #[logos(lifetime = 's)] to use this lifetime for the source"
-                )
+                );
             }
             {
                 ::core::compile_error!(
                     "Source lifetime must be explicitly specified when more than one lifetime is present\nUse #[logos(lifetime = 'a)] to use this lifetime for the source"
-                )
+                );
             }
         }
-        ::core::unimplemented!()
+        ::core::option::Option::None
     }
 }

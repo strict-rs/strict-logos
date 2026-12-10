@@ -16,6 +16,7 @@ name = "logos"
 version = "0.17.0"
 dependencies = [
  "logos-derive",
+ "thiserror",
 ]
 
 [[package]]
@@ -27,6 +28,7 @@ dependencies = [
  "regex-automata",
  "regex-syntax",
  "syn",
+ "thiserror",
 ]
 
 [[package]]
@@ -45,8 +47,6 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "proc-macro2"
 version = "1.0.107"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
@@ -78,6 +78,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "strict-test-support"
+version = "0.2.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -93,6 +100,23 @@ name = "tests-target-cfg"
 version = "0.0.0"
 dependencies = [
  "logos",
+ "strict-test-support",
+]
+
+[[package]]
+name = "thiserror"
+version = "2.1.0"
+dependencies = [
+ "thiserror-impl",
+]
+
+[[package]]
+name = "thiserror-impl"
+version = "2.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]

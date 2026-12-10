@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/codegen.rs
-expression: formatted
----
 #[automatically_derived]
 impl<'a, 'b, 'c, 'd> ::logos::Logos<'b> for Token<'a, 'b, 'c, 'd> {
     type Error = ();
@@ -63,15 +59,18 @@ impl<'a, 'b, 'c, 'd> ::logos::Logos<'b> for Token<'a, 'b, 'c, 'd> {
             offset: ::core::primitive::usize,
             context: _Option<LogosLeaf>,
         ) -> CallbackResult<'b, Token<'a, 'b, 'c, 'd>> {
+            if context.is_none() {
+                lex.end_to_boundary(offset.max(lex.offset() + 1));
+            }
+            if !lex.commit() {
+                return CallbackResult::Error(_make_error(lex));
+            }
             match context {
-                _Option::None => {
-                    lex.end_to_boundary(offset.max(lex.offset() + 1));
-                    CallbackResult::Error(_make_error(lex))
-                }
+                _Option::None => CallbackResult::Error(_make_error(lex)),
                 _Option::Some(LogosLeaf::Leaf0) => {
                     let cb_result = {
                         let lex = lex;
-                        lex.extras.0[2].trim()
+                        lex.extras().0[2].trim()
                     };
                     CallbackRetVal::<
                         'b,
@@ -86,7 +85,7 @@ impl<'a, 'b, 'c, 'd> ::logos::Logos<'b> for Token<'a, 'b, 'c, 'd> {
                 _Option::Some(LogosLeaf::Leaf2) => {
                     let cb_result = {
                         let lex = lex;
-                        &lex.extras.1[9]
+                        &lex.extras().1[9]
                     };
                     CallbackRetVal::<
                         'b,
@@ -109,10 +108,10 @@ impl<'a, 'b, 'c, 'd> ::logos::Logos<'b> for Token<'a, 'b, 'c, 'd> {
         }
         #[derive(::core::clone::Clone, ::core::marker::Copy)]
         enum LogosLeaf {
-            Leaf0 = 0isize,
-            Leaf1 = 1isize,
-            Leaf2 = 2isize,
-            Leaf3 = 3isize,
+            Leaf0,
+            Leaf1,
+            Leaf2,
+            Leaf3,
         }
         #[derive(::core::clone::Clone, ::core::marker::Copy)]
         enum LogosState {

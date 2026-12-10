@@ -1,38 +1,37 @@
-//! This module contains a bunch of traits necessary for processing byte strings.
+//! Inputs a [`Lexer`](crate::Lexer) reads.
 //!
-//! Most notable are:
-//! * `Source` - implemented by default for `&str`, `&[u8]` and wrapper types, used by the `Lexer`.
-//! * `Slice` - slices of `Source`, returned by `Lexer::slice`.
+//! * [`Source`] is implemented for `str`, `[u8]` and every type that dereferences to one of them.
+//! * [`Chunk`] is a fixed number of bytes read from a [`Source`] in one step.
 
 use core::fmt::Debug;
 use core::ops::Deref;
 use core::ops::Range;
 
-/// Trait for types the `Lexer` can read from.
+/// A slice split in two by [`Source::split_slice`].
+type SplitSlice<'a, S> = (<S as Source>::Slice<'a>, <S as Source>::Slice<'a>);
+
+/// Input that a [`Lexer`](crate::Lexer) can read.
 ///
-/// Most notably this is implemented for `&str`. It is unlikely you will
-/// ever want to use this Trait yourself, unless implementing a new `Source`
-/// the `Lexer` can use.
-///
-/// SAFETY: Unless the unsafe functions of this trait are disabled with the `forbid_unsafe`
-/// feature, the correctness of the unsafe functions of this trait depend on the correct
-/// implementation of the `len` and `find_boundary` functions so generated code does not request
-/// out-of-bounds access.
-#[allow(clippy::len_without_is_empty)]
+/// It is implemented for `str`, `[u8]` and every type that dereferences to a `Source`. Implement it
+/// yourself only for a new kind of input.
 pub trait Source {
-  /// A type this `Source` can be sliced into.
-  type Slice<'a>: PartialEq + Eq + Debug
+  /// Borrowed part of this source, such as `&str` for a `str` source. `Default` is the empty slice.
+  type Slice<'a>: PartialEq + Eq + Debug + Clone + Default
   where
     Self: 'a;
 
-  /// Length of the source
+  /// Length of the source in bytes.
   fn len(&self) -> usize;
 
-  /// Read a chunk of bytes into an array. Returns `None` when reading
-  /// out of bounds would occur.
+  /// Whether the source has no bytes.
+  fn is_empty(&self) -> bool {
+    self.len() == 0
+  }
+
+  /// Read [`Chunk::SIZE`] bytes starting at `offset`, or `None` when they do not all lie within the
+  /// source.
   ///
-  /// This is very useful for matching fixed-size byte arrays, and tends
-  /// to be very fast at it too, since the compiler knows the byte lengths.
+  /// Matching fixed-size byte arrays this way is fast, because the compiler knows their lengths.
   ///
   /// ```rust
   /// use logos::Source;
@@ -49,8 +48,8 @@ pub trait Source {
   where
     Chunk: self::Chunk<'a>;
 
-  /// Get a slice of the source at given range. This is analogous to
-  /// `slice::get(range)`.
+  /// Slice of the source at `range`, or `None` when the range is reversed, ends past the source, or
+  /// does not start and end on boundaries. This is analogous to `slice::get(range)`.
   ///
   /// ```rust
   /// use logos::Source;
@@ -60,45 +59,46 @@ pub trait Source {
   /// ```
   fn slice(&self, range: Range<usize>) -> Option<Self::Slice<'_>>;
 
-  /// Get a slice of the source at given range. This is analogous to
-  /// `slice::get_unchecked(range)`.
-  ///
-  /// # Safety
-  ///
-  /// `range.start` must not exceed `range.end`, `range.end` must not exceed
-  /// [`Source::len`], and both endpoints must be valid boundaries for this source. For a `str`,
-  /// both endpoints must therefore lie on UTF-8 code-point boundaries.
+  /// The whole source as one slice.
   ///
   /// ```rust
   /// use logos::Source;
   ///
-  /// let foo = "It was the year when they finally immanentized the Eschaton.";
-  ///
-  /// unsafe {
-  ///   assert_eq!(<str as Source>::slice_unchecked(&foo, 51..59), "Eschaton");
-  /// }
+  /// assert_eq!(<str as Source>::as_slice("Eschaton"), "Eschaton");
   /// ```
-  #[cfg(not(feature = "forbid_unsafe"))]
-  unsafe fn slice_unchecked(&self, range: Range<usize>) -> Self::Slice<'_>;
+  fn as_slice(&self) -> Self::Slice<'_>;
 
-  /// For `&str` sources attempts to find the closest `char` boundary at which source
-  /// can be sliced, starting from `index`.
+  /// Split `slice`, a slice of this source, into its first `at` bytes and the bytes after them.
   ///
-  /// For binary sources (`&[u8]`) this should just return `index` back.
-  #[inline]
+  /// Returns `None` when `at` lies past the end of `slice` or, for a `str`, inside a UTF-8 code
+  /// point.
+  ///
+  /// ```rust
+  /// use logos::Source;
+  ///
+  /// assert_eq!(<str as Source>::split_slice("aéz", 3), Some(("aé", "z")));
+  /// assert_eq!(<str as Source>::split_slice("aéz", 2), None);
+  /// assert_eq!(<str as Source>::split_slice("aéz", 5), None);
+  /// ```
+  fn split_slice<'a>(slice: Self::Slice<'a>, at: usize) -> Option<SplitSlice<'a, Self>>
+  where
+    Self: 'a;
+
+  /// First boundary at or after `index`, and never past the end of the source.
+  ///
+  /// Every index within a byte source is a boundary, so the default returns `index` unless it lies
+  /// past the end.
   fn find_boundary(&self, index: usize) -> usize {
-    index
+    index.min(self.len())
   }
 
-  /// Check if `index` is valid for this `Source`, that is:
-  ///
-  /// + It's not larger than the byte length of the `Source`.
-  /// + (`str` only) It doesn't land in the middle of a UTF-8 code point.
+  /// Whether `index` is not past the end of the source and, for a `str`, does not fall inside a
+  /// UTF-8 code point.
   fn is_boundary(&self, index: usize) -> bool;
 }
 
 impl Source for str {
-  type Slice<'a> = &'a str;
+  type Slice<'a> = &'a Self;
 
   #[inline]
   fn len(&self) -> usize {
@@ -110,46 +110,30 @@ impl Source for str {
   where
     Chunk: self::Chunk<'a>,
   {
-    #[cfg(not(feature = "forbid_unsafe"))]
-    if offset.checked_add(Chunk::SIZE).is_some_and(|end| end <= self.len()) {
-      // SAFETY: The checked addition and upper-bound comparison prove that `offset` begins a
-      // readable region of exactly `Chunk::SIZE` bytes within `self`.
-      Some(unsafe { Chunk::from_ptr(self.as_ptr().add(offset)) })
-    } else {
-      None
-    }
-
-    #[cfg(feature = "forbid_unsafe")]
-    Chunk::from_slice(self.as_bytes().slice(offset..offset.checked_add(Chunk::SIZE)?)?)
+    self.as_bytes().get(offset..).and_then(Chunk::from_slice)
   }
 
   #[inline]
-  fn slice(&self, range: Range<usize>) -> Option<&str> {
+  fn slice(&self, range: Range<usize>) -> Option<&Self> {
     self.get(range)
   }
 
-  #[cfg(not(feature = "forbid_unsafe"))]
   #[inline]
-  unsafe fn slice_unchecked(&self, range: Range<usize>) -> &str {
-    debug_assert!(
-      range.start <= range.end && range.end <= self.len() && self.is_char_boundary(range.start) && self.is_char_boundary(range.end),
-      "Reading invalid range {:?} for {}!",
-      range,
-      self.len()
-    );
-
-    // SAFETY: The caller guarantees an ordered, in-bounds range whose endpoints are UTF-8
-    // boundaries, which is exactly `str::get_unchecked`'s range contract.
-    unsafe { self.get_unchecked(range) }
+  fn as_slice(&self) -> &Self {
+    self
   }
 
   #[inline]
-  fn find_boundary(&self, mut index: usize) -> usize {
-    while !self.is_char_boundary(index) {
-      index += 1;
-    }
+  fn split_slice<'a>(slice: &'a Self, at: usize) -> Option<(&'a Self, &'a Self)>
+  where
+    Self: 'a,
+  {
+    slice.split_at_checked(at)
+  }
 
-    index
+  #[inline]
+  fn find_boundary(&self, index: usize) -> usize {
+    self.ceil_char_boundary(index)
   }
 
   #[inline]
@@ -171,17 +155,7 @@ impl Source for [u8] {
   where
     Chunk: self::Chunk<'a>,
   {
-    #[cfg(not(feature = "forbid_unsafe"))]
-    if offset.checked_add(Chunk::SIZE).is_some_and(|end| end <= self.len()) {
-      // SAFETY: The checked addition and upper-bound comparison prove that `offset` begins a
-      // readable region of exactly `Chunk::SIZE` bytes within `self`.
-      Some(unsafe { Chunk::from_ptr(self.as_ptr().add(offset)) })
-    } else {
-      None
-    }
-
-    #[cfg(feature = "forbid_unsafe")]
-    Chunk::from_slice(self.slice(offset..offset.checked_add(Chunk::SIZE)?)?)
+    self.get(offset..).and_then(Chunk::from_slice)
   }
 
   #[inline]
@@ -189,18 +163,17 @@ impl Source for [u8] {
     self.get(range)
   }
 
-  #[cfg(not(feature = "forbid_unsafe"))]
   #[inline]
-  unsafe fn slice_unchecked(&self, range: Range<usize>) -> &[u8] {
-    debug_assert!(
-      range.start <= range.end && range.end <= self.len(),
-      "Reading invalid range {:?} for {}!",
-      range,
-      self.len()
-    );
+  fn as_slice(&self) -> &[u8] {
+    self
+  }
 
-    // SAFETY: The caller guarantees that the ordered range is within this byte slice.
-    unsafe { self.get_unchecked(range) }
+  #[inline]
+  fn split_slice<'a>(slice: &'a [u8], at: usize) -> Option<(&'a [u8], &'a [u8])>
+  where
+    Self: 'a,
+  {
+    slice.split_at_checked(at)
   }
 
   #[inline]
@@ -234,59 +207,43 @@ where
     self.deref().slice(range)
   }
 
-  #[cfg(not(feature = "forbid_unsafe"))]
-  unsafe fn slice_unchecked(&self, range: Range<usize>) -> Self::Slice<'_> {
-    // SAFETY: The caller guarantees the range satisfies the boundary contract of the dereferenced
-    // source, which is forwarded unchanged.
-    unsafe { self.deref().slice_unchecked(range) }
+  fn as_slice(&self) -> Self::Slice<'_> {
+    self.deref().as_slice()
   }
 
-  fn is_boundary(&self, index: usize) -> bool {
-    self.deref().is_boundary(index)
+  fn split_slice<'a>(slice: Self::Slice<'a>, at: usize) -> Option<SplitSlice<'a, Self>>
+  where
+    Self: 'a,
+  {
+    <T::Target as Source>::split_slice(slice, at)
   }
 
   fn find_boundary(&self, index: usize) -> usize {
     self.deref().find_boundary(index)
   }
+
+  fn is_boundary(&self, index: usize) -> bool {
+    self.deref().is_boundary(index)
+  }
 }
 
-/// A fixed, statically sized chunk of data that can be read from the `Source`.
+/// A fixed number of bytes read from a [`Source`] in one step.
 ///
-/// This is implemented for `u8`, as well as byte arrays `&[u8; 1]` to `&[u8; 32]`.
+/// This is implemented for `u8` and for byte array references `&[u8; N]`.
 pub trait Chunk<'source>: Sized + Copy + PartialEq + Eq {
-  /// Size of the chunk being accessed in bytes.
+  /// Number of bytes in the chunk.
   const SIZE: usize;
 
-  /// Create a chunk from a raw byte pointer.
-  ///
-  /// # Safety
-  ///
-  /// `ptr` must point to at least [`Chunk::SIZE`] consecutive initialized, readable bytes in the
-  /// source, and those bytes must remain valid for the returned `'source` lifetime.
-  #[cfg(not(feature = "forbid_unsafe"))]
-  unsafe fn from_ptr(ptr: *const u8) -> Self;
-
-  /// Create a chunk from a slice.
-  /// Returns None if the slice is not long enough to produce the chunk.
-  #[cfg(feature = "forbid_unsafe")]
-  fn from_slice(s: &'source [u8]) -> Option<Self>;
+  /// The chunk at the start of `bytes`, or `None` when `bytes` is shorter than [`Chunk::SIZE`].
+  fn from_slice(bytes: &'source [u8]) -> Option<Self>;
 }
 
-#[allow(clippy::needless_lifetimes)]
-impl<'source> Chunk<'source> for u8 {
+impl Chunk<'_> for u8 {
   const SIZE: usize = 1;
 
   #[inline]
-  #[cfg(not(feature = "forbid_unsafe"))]
-  unsafe fn from_ptr(ptr: *const u8) -> Self {
-    // SAFETY: The caller guarantees that `ptr` points to at least one initialized, readable byte.
-    unsafe { *ptr }
-  }
-
-  #[inline]
-  #[cfg(feature = "forbid_unsafe")]
-  fn from_slice(s: &'source [u8]) -> Option<Self> {
-    s.first().copied()
+  fn from_slice(bytes: &[u8]) -> Option<Self> {
+    bytes.first().copied()
   }
 }
 
@@ -294,16 +251,7 @@ impl<'source, const N: usize> Chunk<'source> for &'source [u8; N] {
   const SIZE: usize = N;
 
   #[inline]
-  #[cfg(not(feature = "forbid_unsafe"))]
-  unsafe fn from_ptr(ptr: *const u8) -> Self {
-    // SAFETY: The caller guarantees that `ptr` starts `N` consecutive initialized, readable bytes
-    // that remain valid for `'source`; `[u8; N]` has byte alignment.
-    unsafe { &*(ptr as *const [u8; N]) }
-  }
-
-  #[inline]
-  #[cfg(feature = "forbid_unsafe")]
-  fn from_slice(s: &'source [u8]) -> Option<Self> {
-    s.slice(0..Self::SIZE).and_then(|x| x.try_into().ok())
+  fn from_slice(bytes: &'source [u8]) -> Option<Self> {
+    bytes.first_chunk()
   }
 }

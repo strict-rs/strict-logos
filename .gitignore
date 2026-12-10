@@ -20,8 +20,9 @@ cov/
 # Rustfmt backup
 **/*.bk
 
-# Intentionally do not lock
+# Track the workspace resolution and ignore generated lockfiles in nested packages.
 Cargo.lock
+!/Cargo.lock
 
 # Editor / IDE
 .idea/

@@ -1,28 +1,51 @@
 //! JSON parser written in Rust, using Logos.
 //!
 //! If the file is a valid JSON value, it will be printed
-//! to the terminal using the debug format.
+//! back to the terminal as compact JSON.
 //!
 //! Otherwise, an error will be printed with its location.
 //!
 //! Usage:
-//!     cargo run --example json <path/to/file>
+//! `cargo run --example json <path/to/file>`
 //!
 //! Example:
-//!     cargo run --example json examples/example.json
+//! `cargo run --example json examples/example.json`
 
 // ANCHOR: all
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::env;
+use std::fmt;
 use std::fs;
+use std::io;
+use std::io::Write as _;
 
+use ariadne::ColorGenerator;
+use ariadne::Label;
+use ariadne::Report;
+use ariadne::ReportKind;
+use ariadne::Source;
 use logos::Lexer;
 use logos::Logos;
 use logos::Span;
 
-type Error = (String, Span);
+/// A parse failure with the span of input it concerns.
+#[derive(Debug)]
+struct ParseError {
+  /// What went wrong.
+  message: &'static str,
+  /// Where it went wrong.
+  span:    Span,
+}
 
-type Result<T> = std::result::Result<T, Error>;
+impl ParseError {
+  /// A parse failure at `span`.
+  const fn new(message: &'static str, span: Span) -> Self {
+    Self {
+      message,
+      span,
+    }
+  }
+}
 
 // ANCHOR: tokens
 /// All meaningful JSON tokens.
@@ -33,34 +56,44 @@ type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Logos)]
 #[logos(skip r"[ \t\r\n\f]+")]
 enum Token {
+  /// `true` or `false`.
   #[token("false", |_| false)]
   #[token("true", |_| true)]
   Bool(bool),
 
+  /// `{`.
   #[token("{")]
   BraceOpen,
 
+  /// `}`.
   #[token("}")]
   BraceClose,
 
+  /// `[`.
   #[token("[")]
   BracketOpen,
 
+  /// `]`.
   #[token("]")]
   BracketClose,
 
+  /// `:`.
   #[token(":")]
   Colon,
 
+  /// `,`.
   #[token(",")]
   Comma,
 
+  /// `null`.
   #[token("null")]
   Null,
 
-  #[regex(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?", |lex| lex.slice().parse::<f64>().unwrap())]
+  /// A number.
+  #[regex(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?", |lex| lex.slice().parse::<f64>().ok())]
   Number(f64),
 
+  /// A quoted string, quotes included.
   #[regex(r#""([^"\\\x00-\x1F]|\\(["\\bnfrt/]|u[a-fA-F0-9]{4}))*""#, |lex| lex.slice().to_owned())]
   String(String),
 }
@@ -68,7 +101,6 @@ enum Token {
 
 // ANCHOR: values
 /// Represent any valid JSON value.
-#[allow(unused)]
 #[derive(Debug)]
 enum Value {
   /// null.
@@ -80,27 +112,52 @@ enum Value {
   /// Any quoted string.
   String(String),
   /// An array of values
-  Array(Vec<Value>),
+  Array(Vec<Self>),
   /// An dictionary mapping keys and values.
-  Object(HashMap<String, Value>),
+  Object(BTreeMap<String, Self>),
 }
 // ANCHOR_END: values
 
+/// Write `items` separated by commas between `open` and `close`.
+fn write_joined<I>(f: &mut fmt::Formatter<'_>, open: &str, items: I, close: &str) -> fmt::Result
+where
+  I: IntoIterator,
+  I::Item: fmt::Display,
+{
+  f.write_str(open)?;
+  for (index, entry) in items.into_iter().enumerate() {
+    let separator = if index == 0 { "" } else { "," };
+    write!(f, "{separator}{entry}")?;
+  }
+  f.write_str(close)
+}
+
+/// Prints the value as compact JSON.
+impl fmt::Display for Value {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match *self {
+      Self::Null => f.write_str("null"),
+      Self::Bool(boolean) => write!(f, "{boolean}"),
+      Self::Number(n) => write!(f, "{n}"),
+      Self::String(ref text) => f.write_str(text),
+      Self::Array(ref array) => write_joined(f, "[", array, "]"),
+      Self::Object(ref map) => write_joined(f, "{", map.iter().map(|(key, element)| format!("{key}:{element}")), "}"),
+    }
+  }
+}
+
 // ANCHOR: value
 /// Parse a token stream into a JSON value.
-fn parse_value(lexer: &mut Lexer<'_, Token>) -> Result<Value> {
-  if let Some(token) = lexer.next() {
-    match token {
-      Ok(Token::Bool(b)) => Ok(Value::Bool(b)),
-      Ok(Token::BraceOpen) => parse_object(lexer),
-      Ok(Token::BracketOpen) => parse_array(lexer),
-      Ok(Token::Null) => Ok(Value::Null),
-      Ok(Token::Number(n)) => Ok(Value::Number(n)),
-      Ok(Token::String(s)) => Ok(Value::String(s)),
-      _ => Err(("unexpected token here (context: value)".to_owned(), lexer.span())),
-    }
-  } else {
-    Err(("empty values are not allowed".to_owned(), lexer.span()))
+fn parse_value(lexer: &mut Lexer<'_, Token>) -> Result<Value, ParseError> {
+  match lexer.next() {
+    Some(Ok(Token::Bool(boolean))) => Ok(Value::Bool(boolean)),
+    Some(Ok(Token::BraceOpen)) => parse_object(lexer),
+    Some(Ok(Token::BracketOpen)) => parse_array(lexer),
+    Some(Ok(Token::Null)) => Ok(Value::Null),
+    Some(Ok(Token::Number(n))) => Ok(Value::Number(n)),
+    Some(Ok(Token::String(text))) => Ok(Value::String(text)),
+    Some(Ok(_) | Err(())) => Err(ParseError::new("unexpected token here (context: value)", lexer.span())),
+    None => Err(ParseError::new("empty values are not allowed", lexer.span())),
   }
 }
 // ANCHOR_END: value
@@ -110,7 +167,7 @@ fn parse_value(lexer: &mut Lexer<'_, Token>) -> Result<Value> {
 /// a valid terminator is found.
 ///
 /// > NOTE: we assume '[' was consumed.
-fn parse_array(lexer: &mut Lexer<'_, Token>) -> Result<Value> {
+fn parse_array(lexer: &mut Lexer<'_, Token>) -> Result<Value, ParseError> {
   let mut array = Vec::new();
   let span = lexer.span();
   let mut awaits_comma = false;
@@ -118,8 +175,8 @@ fn parse_array(lexer: &mut Lexer<'_, Token>) -> Result<Value> {
 
   while let Some(token) = lexer.next() {
     match token {
-      Ok(Token::Bool(b)) if !awaits_comma => {
-        array.push(Value::Bool(b));
+      Ok(Token::Bool(boolean)) if !awaits_comma => {
+        array.push(Value::Bool(boolean));
         awaits_value = false;
       }
       Ok(Token::BraceOpen) if !awaits_comma => {
@@ -136,21 +193,21 @@ fn parse_array(lexer: &mut Lexer<'_, Token>) -> Result<Value> {
       Ok(Token::Comma) if awaits_comma => awaits_value = true,
       Ok(Token::Null) if !awaits_comma => {
         array.push(Value::Null);
-        awaits_value = false
+        awaits_value = false;
       }
       Ok(Token::Number(n)) if !awaits_comma => {
         array.push(Value::Number(n));
         awaits_value = false;
       }
-      Ok(Token::String(s)) if !awaits_comma => {
-        array.push(Value::String(s));
+      Ok(Token::String(text)) if !awaits_comma => {
+        array.push(Value::String(text));
         awaits_value = false;
       }
-      _ => return Err(("unexpected token here (context: array)".to_owned(), lexer.span())),
+      Ok(_) | Err(()) => return Err(ParseError::new("unexpected token here (context: array)", lexer.span())),
     }
     awaits_comma = !awaits_value;
   }
-  Err(("unmatched opening bracket defined here".to_owned(), span))
+  Err(ParseError::new("unmatched opening bracket defined here", span))
 }
 // ANCHOR_END: array
 
@@ -159,8 +216,8 @@ fn parse_array(lexer: &mut Lexer<'_, Token>) -> Result<Value> {
 /// a valid terminator is found.
 ///
 /// > NOTE: we assume '{' was consumed.
-fn parse_object(lexer: &mut Lexer<'_, Token>) -> Result<Value> {
-  let mut map = HashMap::new();
+fn parse_object(lexer: &mut Lexer<'_, Token>) -> Result<Value, ParseError> {
+  let mut map = BTreeMap::new();
   let span = lexer.span();
   let mut awaits_comma = false;
   let mut awaits_key = false;
@@ -170,47 +227,68 @@ fn parse_object(lexer: &mut Lexer<'_, Token>) -> Result<Value> {
       Ok(Token::BraceClose) if !awaits_key => return Ok(Value::Object(map)),
       Ok(Token::Comma) if awaits_comma => awaits_key = true,
       Ok(Token::String(key)) if !awaits_comma => {
-        match lexer.next() {
-          Some(Ok(Token::Colon)) => (),
-          _ => return Err(("unexpected token here, expecting ':'".to_owned(), lexer.span())),
+        if !matches!(lexer.next(), Some(Ok(Token::Colon))) {
+          return Err(ParseError::new("unexpected token here, expecting ':'", lexer.span()));
         }
-        let value = parse_value(lexer)?;
-        map.insert(key, value);
+        let element = parse_value(lexer)?;
+        drop(map.insert(key, element));
         awaits_key = false;
       }
-      _ => return Err(("unexpected token here (context: object)".to_owned(), lexer.span())),
+      Ok(_) | Err(()) => return Err(ParseError::new("unexpected token here (context: object)", lexer.span())),
     }
     awaits_comma = !awaits_key;
   }
-  Err(("unmatched opening brace defined here".to_owned(), span))
+  Err(ParseError::new("unmatched opening brace defined here", span))
 }
 // ANCHOR_END: object
 
-fn main() {
-  let filename = env::args().nth(1).expect("Expected file argument");
-  let src = fs::read_to_string(&filename).expect("Failed to read file");
+/// Why the example could not print the value.
+#[derive(Debug, thiserror::Error)]
+enum ExampleError {
+  /// No file was named on the command line.
+  #[error("expected a file argument")]
+  MissingArgument,
+  /// The file could not be read.
+  #[error("failed to read {filename}")]
+  Read {
+    /// File that could not be read.
+    filename: String,
+    /// Reason the read failed.
+    #[source]
+    source:   io::Error,
+  },
+  /// The value or the error report could not be written.
+  #[error("failed to write the output")]
+  Write(#[from] io::Error),
+  /// The file is not valid JSON; the report was printed to standard error.
+  #[error("invalid JSON")]
+  Invalid,
+}
+
+fn main() -> Result<(), ExampleError> {
+  let filename = env::args().nth(1).ok_or(ExampleError::MissingArgument)?;
+  let src = fs::read_to_string(&filename).map_err(|source| ExampleError::Read {
+    filename: filename.clone(),
+    source,
+  })?;
 
   let mut lexer = Token::lexer(src.as_str());
 
   match parse_value(&mut lexer) {
-    Ok(value) => println!("{:#?}", value),
-    Err((msg, span)) => {
-      use ariadne::ColorGenerator;
-      use ariadne::Label;
-      use ariadne::Report;
-      use ariadne::ReportKind;
-      use ariadne::Source;
-
+    Ok(parsed) => writeln!(io::stdout().lock(), "{parsed}").map_err(ExampleError::Write),
+    Err(ParseError {
+      message,
+      span,
+    }) => {
       let mut colors = ColorGenerator::new();
-
-      let a = colors.next();
+      let color = colors.next();
 
       Report::build(ReportKind::Error, (&filename, span.clone()))
-        .with_message("Invalid JSON".to_string())
-        .with_label(Label::new((&filename, span)).with_message(msg).with_color(a))
+        .with_message("Invalid JSON")
+        .with_label(Label::new((&filename, span)).with_message(message).with_color(color))
         .finish()
-        .eprint((&filename, Source::from(src)))
-        .unwrap();
+        .eprint((&filename, Source::from(src)))?;
+      Err(ExampleError::Invalid)
     }
   }
 }

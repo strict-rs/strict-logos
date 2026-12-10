@@ -2,18 +2,18 @@
 //! in memory.
 //!
 //! Usage:
-//!     cargo run --example json-reader <path/to/file>
+//! `cargo run --example json-reader <path/to/file>`
 //!
 //! Example:
-//!     cargo run --example json-reader examples/example.json
+//! `cargo run --example json-reader examples/example.json`
 
-use std::cmp::min;
 use std::env;
+use std::fmt;
 use std::fs;
 use std::fs::File;
-use std::io::Error;
-use std::io::ErrorKind;
+use std::io;
 use std::io::Read;
+use std::io::Write as _;
 use std::str;
 
 use ariadne::ColorGenerator;
@@ -25,155 +25,238 @@ use logos::Lexer;
 use logos::Logos;
 use logos::Span;
 
-const MAX_ALLOWED_BUFFER_LENGTH: usize = 4 * 1024 * 1024; // Maximal buffering of the lexer
-const READ_AT_LEAST_BYTES: usize = 4096; // Minimal number of bytes to read from the file each time
+/// Maximal number of bytes the lexer buffers while waiting for the end of a token.
+const MAX_ALLOWED_BUFFER_LENGTH: usize = 4 * 1024 * 1024;
+/// Minimal number of bytes to read from the file each time.
+const READ_AT_LEAST_BYTES: usize = 4096;
 
 /// All meaningful JSON tokens.
 ///
 /// > NOTE: regexes for [`Token::Number`] and [`Token::String`] may not
 /// > catch all possible values, especially for strings. If you find
 /// > errors, please report them so that we can improve the regex.
-#[allow(dead_code)]
 #[derive(Debug, Logos)]
 #[logos(skip r"[ \t\r\n\f]+", utf8 = false)]
 enum Token<'source> {
+  /// `true` or `false`.
   #[token("false", |_| false)]
   #[token("true", |_| true)]
   Bool(bool),
 
+  /// `{`.
   #[token("{")]
   BraceOpen,
 
+  /// `}`.
   #[token("}")]
   BraceClose,
 
+  /// `[`.
   #[token("[")]
   BracketOpen,
 
+  /// `]`.
   #[token("]")]
   BracketClose,
 
+  /// `:`.
   #[token(":")]
   Colon,
 
+  /// `,`.
   #[token(",")]
   Comma,
 
+  /// `null`.
   #[token("null")]
   Null,
 
-  #[regex(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?", |lex| str::from_utf8(lex.slice()).unwrap().parse::<f64>().unwrap()
-    )]
+  /// A number.
+  #[regex(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?", |lex| str::from_utf8(lex.slice()).ok().and_then(|text| text.parse::<f64>().ok()))]
   Number(f64),
 
-  #[regex(r#""([^"\\\x00-\x1F]|\\(["\\bnfrt/]|u[a-fA-F0-9]{4}))*""#, |lex| str::from_utf8(lex.slice()).unwrap()
-    )]
+  /// A quoted string, quotes included.
+  #[regex(r#""([^"\\\x00-\x1F]|\\(["\\bnfrt/]|u[a-fA-F0-9]{4}))*""#, |lex| str::from_utf8(lex.slice()).ok())]
   String(&'source str),
 }
 
+/// Prints the token as it appears in JSON.
+impl fmt::Display for Token<'_> {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match *self {
+      Self::Bool(boolean) => write!(f, "{boolean}"),
+      Self::BraceOpen => f.write_str("{"),
+      Self::BraceClose => f.write_str("}"),
+      Self::BracketOpen => f.write_str("["),
+      Self::BracketClose => f.write_str("]"),
+      Self::Colon => f.write_str(":"),
+      Self::Comma => f.write_str(","),
+      Self::Null => f.write_str("null"),
+      Self::Number(n) => write!(f, "{n}"),
+      Self::String(text) => f.write_str(text),
+    }
+  }
+}
+
+/// Why the buffered lexer could not continue.
+#[derive(Debug, thiserror::Error)]
+enum ReaderError {
+  /// The next token does not fit in the maximal buffer.
+  #[error("the lexer needs a buffer of more than {MAX_ALLOWED_BUFFER_LENGTH} bytes to lex the next token")]
+  TooLarge,
+  /// The reader failed.
+  #[error("failed to read the input")]
+  Read(#[source] io::Error),
+  /// A file offset does not fit in a `usize`.
+  #[error("file offset overflow")]
+  Overflow,
+  /// The consumed length exceeds the buffered length.
+  #[error("{consumed} consumed bytes exceed the {length} buffered bytes")]
+  Offsets {
+    /// Bytes consumed by earlier tokens.
+    consumed: usize,
+    /// Bytes in the buffer.
+    length:   usize,
+  },
+}
+
+/// Lexer over a buffer that is refilled from a reader.
+#[derive(Default)]
 struct BufferedLexer {
-  buffer:                   Vec<u8>,
-  start_buffer_offset:      usize,
-  end_buffer_offset:        usize,
-  offset_of_buffer_in_file: usize,
-  last_token_size:          usize,
-  is_end:                   bool,
+  /// Bytes read from the input that earlier tokens have not consumed, after the first `consumed`.
+  buffer:            Vec<u8>,
+  /// Bytes at the start of `buffer` that earlier tokens consumed.
+  consumed:          usize,
+  /// Input offset of the first byte of `buffer`.
+  buffer_offset:     usize,
+  /// Length of the last token.
+  last_token_length: usize,
+  /// Whether the reader has no more bytes.
+  is_end:            bool,
 }
 
 impl BufferedLexer {
-  fn new() -> Self {
-    Self {
-      buffer:                   vec![0; READ_AT_LEAST_BYTES],
-      start_buffer_offset:      0,
-      end_buffer_offset:        0,
-      offset_of_buffer_in_file: 0,
-      last_token_size:          0,
-      is_end:                   false,
-    }
+  /// Buffered bytes that no token has consumed yet.
+  fn pending(&self) -> Result<&[u8], ReaderError> {
+    self.buffer.get(self.consumed..).ok_or(ReaderError::Offsets {
+      consumed: self.consumed,
+      length:   self.buffer.len(),
+    })
   }
 
-  fn next(&mut self) -> Option<Result<Token<'_>, ()>> {
-    // We build a lexer on the valid part of the buffer
-    let valid_buffer_slice = &self.buffer[self.start_buffer_offset..self.end_buffer_offset];
+  /// The next token, or `None` when more input is needed or the input ended.
+  fn next(&mut self) -> Result<Option<Result<Token<'_>, ()>>, ReaderError> {
+    let pending = self.buffer.get(self.consumed..).ok_or(ReaderError::Offsets {
+      consumed: self.consumed,
+      length:   self.buffer.len(),
+    })?;
     let mut lexer = if self.is_end {
-      Lexer::new(valid_buffer_slice)
+      Lexer::new(pending)
     } else {
-      Lexer::new_partial(valid_buffer_slice)
+      Lexer::new_partial(pending)
     };
 
-    // We lex the next token
-    let token = lexer.next()?;
-    // We bump the offsets
+    let Some(token) = lexer.next() else {
+      return Ok(None);
+    };
     let span = lexer.span();
-    self.last_token_size = span.end - span.start;
-    self.start_buffer_offset += span.end;
-    Some(token)
+    self.last_token_length = span.len();
+    self.consumed = self.consumed.checked_add(span.end).ok_or(ReaderError::Overflow)?;
+    Ok(Some(token))
   }
 
-  fn span(&self) -> Span {
-    self.offset_of_buffer_in_file + self.start_buffer_offset - self.last_token_size
-      ..self.offset_of_buffer_in_file + self.start_buffer_offset
+  /// Input span of the last token.
+  fn span(&self) -> Result<Span, ReaderError> {
+    let end = self.buffer_offset.checked_add(self.consumed).ok_or(ReaderError::Overflow)?;
+    let start = end.checked_sub(self.last_token_length).ok_or(ReaderError::Overflow)?;
+    Ok(start..end)
   }
 
-  fn fill_from_read<R: Read>(&mut self, mut reader: R) -> Result<(), Error> {
-    // First, we shift the buffer to avoid always increasing it
-    if self.start_buffer_offset > 0 {
-      self.buffer.copy_within(self.start_buffer_offset..self.end_buffer_offset, 0);
-      self.offset_of_buffer_in_file += self.start_buffer_offset;
-      self.end_buffer_offset -= self.start_buffer_offset;
-      self.start_buffer_offset = 0;
-    }
+  /// Drop the consumed bytes and read at least [`READ_AT_LEAST_BYTES`] more from `reader`.
+  fn fill_from_read(&mut self, reader: &mut impl Read) -> Result<(), ReaderError> {
+    let kept = self.pending()?.to_vec();
+    self.buffer_offset = self.buffer_offset.checked_add(self.consumed).ok_or(ReaderError::Overflow)?;
+    self.consumed = 0;
+    self.buffer = kept;
 
-    // If we don't have enough space in the buffer, we increase it
-    if self.buffer.len() - self.end_buffer_offset < READ_AT_LEAST_BYTES {
-      if self.buffer.len() == MAX_ALLOWED_BUFFER_LENGTH {
-        return Err(Error::new(
-          ErrorKind::OutOfMemory,
-          "The lexer needs a too large buffer to parse the next token.",
-        ));
-      }
-      self.buffer.resize(min(self.buffer.len() * 2, MAX_ALLOWED_BUFFER_LENGTH), 0);
+    let filled = self.buffer.len();
+    let capacity = filled.checked_add(READ_AT_LEAST_BYTES).ok_or(ReaderError::Overflow)?;
+    if capacity > MAX_ALLOWED_BUFFER_LENGTH {
+      return Err(ReaderError::TooLarge);
     }
-
-    // We do the read
-    let read = reader.read(&mut self.buffer[self.end_buffer_offset..])?;
-    self.end_buffer_offset += read;
+    self.buffer.resize(capacity, 0);
+    let spare = self.buffer.get_mut(filled..).ok_or(ReaderError::Offsets {
+      consumed: filled,
+      length:   capacity,
+    })?;
+    let read = reader.read(spare).map_err(ReaderError::Read)?;
+    self.buffer.truncate(filled.checked_add(read).ok_or(ReaderError::Overflow)?);
     self.is_end = read == 0;
     Ok(())
   }
-
-  fn is_end(&self) -> bool {
-    self.is_end
-  }
 }
 
-fn main() {
-  let filename = env::args().nth(1).expect("Expected file argument");
-  let mut file = File::open(&filename).expect("Failed to read file");
-  let mut colors = ColorGenerator::new();
+/// Why the example could not print the tokens.
+#[derive(Debug, thiserror::Error)]
+enum ExampleError {
+  /// No file was named on the command line.
+  #[error("expected a file argument")]
+  MissingArgument,
+  /// The file could not be opened or read again for the error report.
+  #[error("failed to read {filename}")]
+  Open {
+    /// File that could not be read.
+    filename: String,
+    /// Reason the read failed.
+    #[source]
+    source:   io::Error,
+  },
+  /// The buffered lexer failed.
+  #[error(transparent)]
+  Reader(#[from] ReaderError),
+  /// A token or an error report could not be written.
+  #[error("failed to write the output")]
+  Write(#[from] io::Error),
+  /// The file contains invalid tokens; each was reported on standard error.
+  #[error("invalid JSON")]
+  Invalid,
+}
 
-  let mut lexer = BufferedLexer::new();
+fn main() -> Result<(), ExampleError> {
+  let filename = env::args().nth(1).ok_or(ExampleError::MissingArgument)?;
+  let open_error = |source| ExampleError::Open {
+    filename: filename.clone(),
+    source,
+  };
+  let mut file = File::open(&filename).map_err(open_error)?;
+  let mut colors = ColorGenerator::new();
+  let mut stdout = io::stdout().lock();
+  let mut invalid = false;
+
+  let mut lexer = BufferedLexer::default();
   loop {
     // We read as many tokens as possible
-    while let Some(token) = lexer.next() {
-      match token {
-        Ok(token) => println!("{token:?}"),
-        Err(()) => {
-          let a = colors.next();
-          let span = lexer.span();
-          Report::build(ReportKind::Error, (&filename, span.clone()))
-            .with_message("Invalid JSON")
-            .with_label(Label::new((&filename, span)).with_message("Unexpected token").with_color(a))
-            .finish()
-            .eprint((&filename, Source::from(fs::read_to_string(&filename).unwrap())))
-            .unwrap();
-        }
+    while let Some(token) = lexer.next()? {
+      if let Ok(lexed) = token {
+        writeln!(stdout, "{lexed}")?;
+      } else {
+        invalid = true;
+        let color = colors.next();
+        let span = lexer.span()?;
+        let src = fs::read_to_string(&filename).map_err(open_error)?;
+        Report::build(ReportKind::Error, (&filename, span.clone()))
+          .with_message("Invalid JSON")
+          .with_label(Label::new((&filename, span)).with_message("Unexpected token").with_color(color))
+          .finish()
+          .eprint((&filename, Source::from(src)))?;
       }
     }
-    if lexer.is_end() {
+    if lexer.is_end {
       break; // We are done parsing
     }
     // We add extra data to the lexer buffer to keep running
-    lexer.fill_from_read(&mut file).expect("Failed to read file");
+    lexer.fill_from_read(&mut file)?;
   }
+
+  if invalid { Err(ExampleError::Invalid) } else { Ok(()) }
 }

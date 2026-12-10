@@ -1,33 +1,59 @@
+//! The [`Lexer`] and the [`SpannedIter`] that pairs its tokens with their spans.
+
+use core::fmt;
 use core::fmt::Debug;
-use core::fmt::{
-  self,
-};
+use core::mem;
 use core::ops::Deref;
 use core::ops::DerefMut;
+use core::ops::Range;
 
 use super::Logos;
 use super::internal::LexerInternal;
+use crate::source;
 use crate::source::Source;
-use crate::source::{
-  self,
-};
 
 /// Byte range in the source.
-pub type Span = core::ops::Range<usize>;
+pub type Span = Range<usize>;
+
+/// Slice type of the source that `Token` is lexed from.
+type SliceOf<'source, Token> = <<Token as Logos<'source>>::Source as Source>::Slice<'source>;
+
+/// Reason [`Lexer::bump`] refused to extend the current token. The lexer is unchanged.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum BumpError {
+  /// Adding the requested length to the end of the token overflows `usize`.
+  #[error("extending the token that ends at byte {end} by {length} bytes overflows")]
+  Overflow {
+    /// End of the current token.
+    end:    usize,
+    /// Requested number of additional bytes.
+    length: usize,
+  },
+  /// The requested end lies past the end of the source or inside a UTF-8 code point.
+  #[error("byte {offset} is past the end of the source or not on a boundary")]
+  Boundary {
+    /// Requested end of the token.
+    offset: usize,
+  },
+}
 
 /// `Lexer` is the main struct of the crate that allows you to read through a
 /// `Source` and produce tokens for enums implementing the `Logos` trait.
 pub struct Lexer<'source, Token: Logos<'source>> {
-  source: &'source Token::Source,
-
-  /// True if `source` is not the full input but a prefix of it
-  is_prefix: bool,
-
+  /// Input being lexed.
+  source:      &'source Token::Source,
+  /// Whether `source` is a prefix of the full input rather than all of it.
+  is_prefix:   bool,
+  /// Start of the current token.
   token_start: usize,
+  /// End of the current token.
   token_end:   usize,
-
+  /// Slice of the current token, checked when the token was committed.
+  token:       SliceOf<'source, Token>,
+  /// Source after the end of the current token, checked when the token was committed.
+  rest:        SliceOf<'source, Token>,
   /// Extras associated with the `Token`.
-  pub extras: Token::Extras,
+  extras:      Token::Extras,
 }
 
 impl<'source, Token> Debug for Lexer<'source, Token>
@@ -36,7 +62,7 @@ where
   Token::Source: Debug,
   Token::Extras: Debug,
 {
-  fn fmt(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
+  fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
     fmt
       .debug_struct("Lexer")
       .field("source", &self.source)
@@ -51,6 +77,11 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
   /// Due to type inference, it might be more ergonomic to construct
   /// it by calling [`Token::lexer`](./trait.Logos.html#method.lexer) on any `Token` with derived
   /// `Logos`.
+  #[must_use = "a lexer does nothing until it is iterated"]
+  #[allow(
+    clippy::single_call_fn,
+    reason = "`Lexer::new` is the public constructor for full input with default extras; `Logos::lexer` is its only caller in this crate"
+  )]
   pub fn new(source: &'source Token::Source) -> Self
   where
     Token::Extras: Default,
@@ -63,20 +94,16 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
   /// Due to type inference, it might be more ergonomic to construct
   /// it by calling [`Token::lexer_with_extras`](./trait.Logos.html#method.lexer_with_extras) on any
   /// `Token` with derived `Logos`.
+  #[must_use = "a lexer does nothing until it is iterated"]
   pub fn with_extras(source: &'source Token::Source, extras: Token::Extras) -> Self {
-    Lexer {
-      source,
-      is_prefix: false,
-      extras,
-      token_start: 0,
-      token_end: 0,
-    }
+    Self::start(source, false, extras)
   }
 
   /// Create a new `Lexer` with only a prefix of the full input `source`.
   ///
   /// The [`Lexer::next`] method will return `None` if more data is needed to know which token to
   /// emit.
+  #[must_use = "a lexer does nothing until it is iterated"]
   pub fn new_partial(source: &'source Token::Source) -> Self
   where
     Token::Extras: Default,
@@ -88,24 +115,58 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
   ///
   /// The [`Lexer::next`] method will return `None` if more data is needed to know which token to
   /// emit.
+  #[must_use = "a lexer does nothing until it is iterated"]
+  #[allow(
+    clippy::single_call_fn,
+    reason = "`Lexer::partial_with_extras` is the public constructor for partial input with given extras; `Lexer::new_partial` is its \
+              only caller in this crate"
+  )]
   pub fn partial_with_extras(source: &'source Token::Source, extras: Token::Extras) -> Self {
+    Self::start(source, true, extras)
+  }
+
+  /// A lexer at the start of `source` with no current token.
+  fn start(source: &'source Token::Source, is_prefix: bool, extras: Token::Extras) -> Self {
     Lexer {
       source,
-      is_prefix: true,
-      extras,
+      is_prefix,
       token_start: 0,
       token_end: 0,
+      token: SliceOf::<'source, Token>::default(),
+      rest: source.as_slice(),
+      extras,
     }
   }
 
   /// Source from which this Lexer is reading tokens.
   #[inline]
-  pub fn source(&self) -> &'source Token::Source {
+  #[must_use]
+  pub const fn source(&self) -> &'source Token::Source {
     self.source
   }
 
-  /// Wrap the `Lexer` in an [`Iterator`](https://doc.rust-lang.org/std/iter/trait.Iterator.html)
-  /// that produces tuples of `(Token, `[`Span`](./type.Span.html)`)`.
+  /// Extras associated with the `Token`.
+  #[inline]
+  #[must_use]
+  pub const fn extras(&self) -> &Token::Extras {
+    &self.extras
+  }
+
+  /// Mutable access to the extras associated with the `Token`, for example from a callback.
+  #[inline]
+  #[must_use]
+  pub const fn extras_mut(&mut self) -> &mut Token::Extras {
+    &mut self.extras
+  }
+
+  /// Consume the lexer and return its extras.
+  #[inline]
+  #[must_use]
+  pub fn into_extras(self) -> Token::Extras {
+    self.extras
+  }
+
+  /// Wrap the `Lexer` in an [`Iterator`] that pairs each token result with its [`Span`].
   ///
   /// # Example
   ///
@@ -154,57 +215,39 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
   /// ],);
   /// ```
   #[inline]
-  pub fn spanned(self) -> SpannedIter<'source, Token> {
+  #[must_use = "a spanned iterator does nothing until it is iterated"]
+  pub const fn spanned(self) -> SpannedIter<'source, Token> {
     SpannedIter {
       lexer: self
     }
   }
 
-  #[inline]
-  #[doc(hidden)]
-  #[deprecated(since = "0.11.0", note = "please use `span` instead")]
-  pub fn range(&self) -> Span {
-    self.span()
-  }
-
   /// Get the range for the current token in `Source`.
   #[inline]
-  pub fn span(&self) -> Span {
+  #[must_use]
+  pub const fn span(&self) -> Span {
     self.token_start..self.token_end
   }
 
-  /// Get a string slice of the current token.
+  /// Get a slice of the current token.
   #[inline]
-  pub fn slice(&self) -> <Token::Source as Source>::Slice<'source> {
-    // SAFETY: in bounds if `token_start` and `token_end` are in bounds.
-    // * `token_start` is initially zero and is set to `token_end` in `next`, so it remains in
-    //   bounds as long as `token_end` remains in bounds.
-    // * `token_end` is initially zero and is only incremented in `bump`. `bump` will panic if
-    //   `Source::is_boundary` is false.
-    // * Thus safety is contingent on the correct implementation of the `is_boundary` method.
-    #[cfg(not(feature = "forbid_unsafe"))]
-    unsafe {
-      self.source.slice_unchecked(self.span())
-    }
-    #[cfg(feature = "forbid_unsafe")]
-    self.source.slice(self.span()).unwrap()
+  #[must_use]
+  pub fn slice(&self) -> SliceOf<'source, Token> {
+    self.token.clone()
   }
 
-  /// Get a slice of remaining source, starting at the end of current token.
+  /// Get a slice of the remaining source, starting at the end of the current token.
   #[inline]
-  pub fn remainder(&self) -> <Token::Source as Source>::Slice<'source> {
-    #[cfg(not(feature = "forbid_unsafe"))]
-    unsafe {
-      self.source.slice_unchecked(self.token_end..self.source.len())
-    }
-    #[cfg(feature = "forbid_unsafe")]
-    self.source.slice(self.token_end..self.source.len()).unwrap()
+  #[must_use]
+  pub fn remainder(&self) -> SliceOf<'source, Token> {
+    self.rest.clone()
   }
 
   /// Turn this lexer into a lexer for a new token type.
   ///
   /// The new lexer continues to point at the same span as the current lexer,
   /// and the current token becomes the error token of the new token type.
+  #[must_use = "the morphed lexer replaces this one"]
   pub fn morph<Token2>(self) -> Lexer<'source, Token2>
   where
     Token2: Logos<'source, Source = Token::Source>,
@@ -216,6 +259,7 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
   /// Turn this lexer into a lexer for a new token type, replacing the extras
   /// with the given value. The new lexer retains the current source, span,
   /// and partial-input mode.
+  #[must_use = "the morphed lexer replaces this one"]
   pub fn morph_with_extras<Token2>(self, extras: Token2::Extras) -> Lexer<'source, Token2>
   where
     Token2: Logos<'source, Source = Token::Source>,
@@ -226,6 +270,7 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
   /// Turn this lexer into a lexer for a new token type, mapping the current
   /// extras into the new ones with the provided closure. The new lexer retains
   /// the current source, span, and partial-input mode.
+  #[must_use = "the morphed lexer replaces this one"]
   pub fn morph_map_extras<Token2, F>(self, f: F) -> Lexer<'source, Token2>
   where
     Token2: Logos<'source, Source = Token::Source>,
@@ -234,15 +279,18 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
     Lexer {
       source:      self.source,
       is_prefix:   self.is_prefix,
-      extras:      f(self.extras),
       token_start: self.token_start,
       token_end:   self.token_end,
+      token:       self.token,
+      rest:        self.rest,
+      extras:      f(self.extras),
     }
   }
 
   /// Turn this lexer into a lexer for a new token type, replacing the extras
   /// with their default value. The new lexer retains the current source, span,
   /// and partial-input mode.
+  #[must_use = "the morphed lexer replaces this one"]
   pub fn morph_default_extras<Token2>(self) -> Lexer<'source, Token2>
   where
     Token2: Logos<'source, Source = Token::Source>,
@@ -251,16 +299,59 @@ impl<'source, Token: Logos<'source>> Lexer<'source, Token> {
     self.morph_with_extras(Token2::Extras::default())
   }
 
-  /// Bumps the end of currently lexed token by `n` bytes.
+  /// Extend the current token by `length` bytes.
   ///
-  /// # Panics
+  /// # Errors
   ///
-  /// Panics if adding `n` to current offset would place the `Lexer` beyond the last byte,
-  /// or in the middle of an UTF-8 code point (does not apply when lexing raw `&[u8]`).
-  pub fn bump(&mut self, n: usize) {
-    self.token_end += n;
+  /// Returns [`BumpError::Overflow`] when the new end overflows `usize`, and
+  /// [`BumpError::Boundary`] when it lies past the end of the source or, for a `str` source, inside
+  /// a UTF-8 code point. The lexer is unchanged in both cases.
+  ///
+  /// # Example
+  ///
+  /// ```rust
+  /// use logos::BumpError;
+  /// use logos::Lexer;
+  /// use logos::Logos;
+  ///
+  /// #[derive(Logos, Debug, PartialEq)]
+  /// enum Token {
+  ///   #[token("<")]
+  ///   Open,
+  /// }
+  ///
+  /// let mut lex = Token::lexer("<é>");
+  /// assert_eq!(lex.next(), Some(Ok(Token::Open)));
+  /// assert_eq!(
+  ///   lex.bump(1),
+  ///   Err(BumpError::Boundary {
+  ///     offset: 2
+  ///   })
+  /// );
+  /// assert_eq!(lex.slice(), "<");
+  /// assert_eq!(lex.bump(2), Ok(()));
+  /// assert_eq!((lex.slice(), lex.remainder()), ("<é", ">"));
+  /// ```
+  pub fn bump(&mut self, length: usize) -> Result<(), BumpError> {
+    let end = self.token_end.checked_add(length).ok_or(BumpError::Overflow {
+      end: self.token_end,
+      length,
+    })?;
+    let boundary = BumpError::Boundary {
+      offset: end
+    };
+    let token = self.source.slice(self.token_start..end).ok_or(boundary)?;
+    let rest = self.source.slice(end..self.source.len()).ok_or(boundary)?;
+    self.token_end = end;
+    self.token = token;
+    self.rest = rest;
+    Ok(())
+  }
 
-    assert!(self.source.is_boundary(self.token_end), "Invalid Lexer bump",)
+  /// Start the next token where the current one ends, with an empty slice.
+  fn begin_token(&mut self) {
+    self.token_start = self.token_end;
+    self.token = SliceOf::<'source, Token>::default();
   }
 }
 
@@ -271,8 +362,13 @@ where
 {
   fn clone(&self) -> Self {
     Lexer {
-      extras: self.extras.clone(),
-      ..*self
+      source:      self.source,
+      is_prefix:   self.is_prefix,
+      token_start: self.token_start,
+      token_end:   self.token_end,
+      token:       self.token.clone(),
+      rest:        self.rest.clone(),
+      extras:      self.extras.clone(),
     }
   }
 }
@@ -285,7 +381,7 @@ where
 
   #[inline]
   fn next(&mut self) -> Option<Result<Token, Token::Error>> {
-    self.token_start = self.token_end;
+    self.begin_token();
 
     Token::lex(self)
   }
@@ -295,7 +391,19 @@ where
 ///
 /// Look at [`Lexer::spanned`](./struct.Lexer.html#method.spanned) for documentation.
 pub struct SpannedIter<'source, Token: Logos<'source>> {
+  /// Lexer producing the tokens.
   lexer: Lexer<'source, Token>,
+}
+
+impl<'source, Token> Debug for SpannedIter<'source, Token>
+where
+  Token: Logos<'source>,
+  Token::Source: Debug,
+  Token::Extras: Debug,
+{
+  fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fmt.debug_struct("SpannedIter").field("lexer", &self.lexer).finish()
+  }
 }
 
 // deriving Clone doesn't infer the necessary `Token::Extras: Clone` bound
@@ -342,19 +450,13 @@ where
   }
 }
 
-#[doc(hidden)]
-/// # WARNING!
-///
-/// **This trait, and its methods, are not meant to be used outside of the
-/// code produced by `#[derive(Logos)]` macro.**
+/// Lexer operations that only the code generated by `#[derive(Logos)]` calls.
 impl<'source, Token> LexerInternal<'source> for Lexer<'source, Token>
 where
   Token: Logos<'source>,
 {
   type Token = Token;
 
-  /// Read a `Chunk` at current position of the `Lexer`. If end
-  /// of the `Source` has been reached, this will return `0`.
   #[inline]
   fn read<Chunk>(&self, offset: usize) -> Option<Chunk>
   where
@@ -363,14 +465,11 @@ where
     self.source.read(offset)
   }
 
-  /// Reset `token_start` to `token_end`.
   #[inline]
   fn trivia(&mut self) {
-    self.token_start = self.token_end;
+    self.begin_token();
   }
 
-  /// Set the current token to appropriate `#[error]` variant.
-  /// Guarantee that `token_end` is at char boundary for `&str`.
   #[inline]
   fn end_to_boundary(&mut self, offset: usize) {
     self.token_end = self.source.find_boundary(offset);
@@ -379,6 +478,24 @@ where
   #[inline]
   fn end(&mut self, offset: usize) {
     self.token_end = offset;
+  }
+
+  #[inline]
+  fn commit(&mut self) -> bool {
+    // `rest` starts at `token_start` until the token is committed, so one split yields both slices.
+    let split = self
+      .token_end
+      .checked_sub(self.token_start)
+      .and_then(|length| <Token::Source as Source>::split_slice(self.rest.clone(), length));
+    if let Some((token, rest)) = split {
+      self.token = token;
+      self.rest = rest;
+      true
+    } else {
+      self.token = mem::take(&mut self.rest);
+      self.token_end = self.source.len();
+      false
+    }
   }
 
   #[inline]

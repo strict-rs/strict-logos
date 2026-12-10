@@ -21,11 +21,7 @@
 //! See the [Logos handbook](https://maciejhirsz.github.io/logos/) for additional documentation and usage examples.
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
-#![warn(missing_docs)]
 #![doc(html_logo_url = "https://maciej.codes/kosz/logos.png")]
-#![cfg_attr(feature = "forbid_unsafe", forbid(unsafe_code))]
-
-extern crate core;
 
 use core::fmt::Debug;
 
@@ -38,6 +34,7 @@ pub mod source;
 #[doc(hidden)]
 pub mod internal;
 
+pub use crate::lexer::BumpError;
 pub use crate::lexer::Lexer;
 pub use crate::lexer::Span;
 pub use crate::lexer::SpannedIter;
@@ -106,6 +103,7 @@ pub trait Logos<'source>: Sized {
 ///   Ok(Token::Text("world")),
 /// ],);
 /// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Skip;
 
 /// Type that can be returned from a callback, either producing a field
@@ -145,6 +143,7 @@ pub struct Skip;
 ///   Ok(Token::EvenNumber(8002))
 /// ]);
 /// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Filter<T> {
   /// Emit a token with a given value `T`. Use `()` for unit variants without fields.
   Emit(T),
@@ -211,6 +210,7 @@ pub enum Filter<T> {
 ///   Err(LexingError::NumberIsTen),
 /// ]);
 /// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FilterResult<T, E> {
   /// Emit a token with a given value `T`. Use `()` for unit variants without fields.
   Emit(T),
@@ -245,7 +245,8 @@ pub enum FilterResult<T, E> {
 /// ],);
 /// ```
 #[inline]
-pub fn skip<'source, Token: Logos<'source>>(_: &mut Lexer<'source, Token>) -> Skip {
+#[must_use]
+pub const fn skip<'source, Token: Logos<'source>>(_: &mut Lexer<'source, Token>) -> Skip {
   Skip
 }
 

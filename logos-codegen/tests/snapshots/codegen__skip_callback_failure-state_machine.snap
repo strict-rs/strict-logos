@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/codegen.rs
-expression: formatted
----
 #[automatically_derived]
 impl<'s> ::logos::Logos<'s> for Token {
     type Error = ();
@@ -16,58 +12,76 @@ impl<'s> ::logos::Logos<'s> for Token {
             {
                 ::core::compile_error!(
                     "Expected #[logos(skip(\"regex literal\"[, [callback = ] callback, priority = priority]))]"
-                )
+                );
             }
             {
                 ::core::compile_error!(
                     "Expected a named argument at this position\n\nhint: If you are trying to define a callback here use: callback = ..."
-                )
+                );
             }
-            { ::core::compile_error!("Expected: priority = <integer>") }
-            { ::core::compile_error!("Expected an unsigned integer") }
-            { ::core::compile_error!("Resetting previously set priority") }
+            {
+                ::core::compile_error!("Expected: priority = <integer>");
+            }
+            {
+                ::core::compile_error!("Expected an unsigned integer");
+            }
+            {
+                ::core::compile_error!("Resetting previously set priority");
+            }
             {
                 ::core::compile_error!(
                     "Inline callbacks must use closure syntax with exactly one parameter"
-                )
+                );
             }
-            { ::core::compile_error!("Callback has been already set") }
-            { ::core::compile_error!("Previous callback set here") }
-            { ::core::compile_error!("Expected: callback = ...") }
+            {
+                ::core::compile_error!("Callback has been already set");
+            }
+            {
+                ::core::compile_error!("Previous callback set here");
+            }
+            {
+                ::core::compile_error!("Expected: callback = ...");
+            }
             {
                 ::core::compile_error!(
                     "Unknown nested attribute: unknown\n\nExpected one of: priority, callback, ignore, allow_greedy"
-                )
+                );
             }
             {
                 ::core::compile_error!(
                     "Expected: #[logos(skip \"regex literal\")] or #[logos(skip(...))]"
-                )
+                );
             }
-            { ::core::compile_error!("expected literal") }
+            {
+                ::core::compile_error!("expected literal");
+            }
             {
                 ::core::compile_error!(
                     "Expected #[logos(skip(\"regex literal\"[, [callback = ] callback, priority = priority]))]"
-                )
+                );
             }
-            { ::core::compile_error!("Expected a &str or &[u8] slice") }
-            { ::core::compile_error!("Invalid nested attribute") }
+            {
+                ::core::compile_error!("Expected a &str or &[u8] slice");
+            }
+            {
+                ::core::compile_error!("Invalid nested attribute");
+            }
             {
                 ::core::compile_error!(
                     "The pattern #[regex(\"a\")] ::<skip> can match simultaneously with the following variants:\n  #[regex(\"a\")] ::<skip>\n  #[regex(\"a\")] ::A\n\n(all at the priority 2)"
-                )
+                );
             }
             {
                 ::core::compile_error!(
                     "The pattern #[regex(\"a\")] ::<skip> can match simultaneously with the following variants:\n  #[regex(\"a\")] ::<skip>\n  #[regex(\"a\")] ::A\n\n(all at the priority 2)"
-                )
+                );
             }
             {
                 ::core::compile_error!(
                     "The pattern #[regex(\"a\")] ::A can match simultaneously with the following variants:\n  #[regex(\"a\")] ::<skip>\n  #[regex(\"a\")] ::<skip>\n\n(all at the priority 2)"
-                )
+                );
             }
         }
-        ::core::unimplemented!()
+        ::core::option::Option::None
     }
 }

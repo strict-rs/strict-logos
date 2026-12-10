@@ -1,17 +1,13 @@
 [dependencies]
-anyhow = { workspace = true }
 clap = { workspace = true }
 fs-err = { workspace = true }
 logos-codegen = { workspace = true }
 proc-macro2 = { workspace = true }
+strict-standard = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
-assert_cmd = { workspace = true }
-assert_fs = { workspace = true }
-insta = { workspace = true }
-predicates = { workspace = true }
-strict-test-support = { workspace = true }
-thiserror = { workspace = true }
+strict-test-support = { workspace = true, features = ["snapbox", "standard"] }
 
 [features]
 # Enables debug messages
@@ -36,3 +32,6 @@ include.workspace = true
 
 [package.metadata.release]
 shared-version = true
+
+[lints]
+workspace = true

@@ -1,5 +1,5 @@
 [workspace]
-members = ["logos-cli", "logos-codegen", "logos-derive", "tests"]
+members = ["./","logos-cli", "logos-codegen", "logos-derive", "tests", "stask"]
 exclude = ["fuzz", "tests/target-cfg"]
 resolver = "3"
 
@@ -15,10 +15,11 @@ homepage = "https://logos.maciej.codes/"
 keywords = ["lexer", "lexical", "tokenizer", "parser", "no_std"]
 license = "MIT OR Apache-2.0"
 readme = "README.md"
-repository = "https://github.com/maciejhirsz/logos"
+repository = "https://github.com/strict-rs/strict-logos"
 rust-version = "1.100"
 version = "0.17.0"
 include = ["build.rs", "/src/", "/examples/", "/tests/", "LICENSE-MIT", "LICENSE-APACHE"]
+publish = false
 
 [package]
 name = "logos"
@@ -54,8 +55,6 @@ default = ["export_derive", "std"]
 export_derive = ["logos-derive"]
 # Should the crate use the standard library?
 std = []
-# Use safe alternatives for unsafe code (may impact performance)?
-forbid_unsafe = ["logos-derive?/forbid_unsafe"]
 # Use the state machine codegen instead of the tailcall codegen
 state_machine_codegen = ["logos-derive?/state_machine_codegen"]
 
@@ -69,12 +68,17 @@ bench = {lto = true}
 release = {lto = true}
 
 [dependencies]
-logos-derive = {version = "0.17.0", path = "./logos-derive", optional = true}
+logos-derive = { workspace = true, optional = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
-ariadne = {version = "0.6", features = ["auto-color"]}
-chumsky = {version = "0.14.2" }
-logos = { path = ".", features = ["export_derive"] }
+ariadne = { workspace = true }
+chumsky = { workspace = true }
+logos = { workspace = true }
+strict-test-support = { workspace = true }
+
+[lints]
+workspace = true
 
 [[example]]
 doc-scrape-examples = true  # Only needed once, because requires dev-dependencies
@@ -111,32 +115,380 @@ path = "examples/json_reader.rs"
 
 [workspace.dependencies]
 logos = { version = "0.17.0", path = ".", features = ["export_derive"] }
-logos-derive = { version = "0.17.0", path = "./logos-derive" }
-logos-codegen = { version = "0.17.0", path = "./logos-codegen" }
-proc-macro2 = "1.0.107"
+logos-derive = { version = "0.17.0", path = "logos-derive" }
+logos-codegen = { version = "0.17.0", path = "logos-codegen" }
+proc-macro2 = { version = "1", features = ["span-locations"], path = "../strict-proc-macro" }
 quote = "1.0.47"
 regex-automata = "0.4.19"
 regex-syntax = "0.8.12"
-syn = { version = "3.0.10", features = ["full", "visit-mut"] }
-anyhow = "1.0.105"
+syn = { version = "3", features = ["full", "visit-mut"] }
 clap = {version = "4.6.10", features = ["derive"] }
 fs-err = "3.3.2"
-afl = "0.19"
-arbitrary = "1.5"
-assert_cmd = "2.2.2"
-assert_fs = "1.1.4"
-insta = "1.49.0"
-predicates = "3.1.4"
-rstest = "0.29.1"
 prettyplease = "0.3.0"
 ariadne = { version = "0.6", features = ["auto-color"] }
 chumsky = { version = "0.14.2" }
-trybuild = { version = "1.0.118", git = "https://github.com/strict-rs/strict-trybuild.git", branch = "strict" }
-strict-test-support = { version = "0.1.1", git = "https://github.com/earthlings-dev/strict-test-support-rs.git", branch = "main", default-features = false }
-thiserror = { version = "2.1.0", git = "https://github.com/strict-rs/strict-thiserror.git", branch = "strict" }
+trybuild = { version = "1.0.126", path = "../strict-trybuild"}
+strict-standard = { version = "0.2.0", path = "../strict-standard-rs/crates/strict-standard" }
+strict-test-support = { version = "0.2.0",   default-features = false, path = "../strict-standard-rs/crates/strict-test-support" }
+thiserror = { version = "2.1.0",   default-features = false, path = "../strict-thiserror" }
 criterion = { version = "5.0.2", package = "codspeed-criterion-compat" }
-template-core = { version = "0.3.0", git = "https://github.com/earthlings-dev/template-rs.git", branch = "main" }
-template-stask = { version = "0.3.0", git = "https://github.com/earthlings-dev/template-rs.git", branch = "main" }
+template-stask = { version = "0.6.1", path = "../template-rs/crates/template-stask"}
+template-core = { version = "0.6.1", path = "../template-rs/crates/template-core" }
+bpaf = { version = "0.10.0", default-features = false, path = "../strict-bpaf" }
 
 [patch.crates-io]
-chrono = { version = "0.5.0", git = "https://github.com/strict-rs/strict-chrono.git", branch = "strict" }
+chrono = { version = "0.5.0", path = "../strict-chrono"}
+logos = { path = "." }
+logos-cli = { path = "logos-cli" }
+logos-codegen = { path = "logos-codegen" }
+logos-derive = { path = "logos-derive" }
+proc-macro2 = { version = "1.0.107", path = "../strict-proc-macro"}
+wasm-bindgen = { version = "0.2.130", path = "../wasm-bindgen"}
+web-sys = { version = "0.3.107", path = "../wasm-bindgen/crates/web-sys"}
+"bpaf" = {  version = "0.10.0", path = "../strict-bpaf" }
+"js-sys" = {  version = "0.3.107", path = "../wasm-bindgen/crates/js-sys" }
+"lock_api" = {  version = "0.5.0", path = "../parking_lot/lock_api" }
+"parking_lot" = {  version = "0.13.0", path = "../parking_lot" }
+"parking_lot_core" = {  version = "0.10.0", path = "../parking_lot/core" }
+"rowan" = {  version = "0.17.0", path = "../strict-rowan" }
+"taplo" = {  version = "0.16.0", path = "../strict-taplo/crates/taplo" }
+"thiserror" = {  version = "2.1.0", path = "../strict-thiserror" }
+"thiserror-impl" = {  version = "2.1.0", path = "../strict-thiserror/impl" }
+"trybuild" = {  version = "1.0.126", path = "../strict-trybuild" }
+"wasm-bindgen-macro" = {  version = "0.2.130", path = "../wasm-bindgen/crates/macro" }
+"wasm-bindgen-macro-support" = {  version = "0.2.130", path = "../wasm-bindgen/crates/macro-support" }
+"wasm-bindgen-shared" = {  version = "0.2.130", path = "../wasm-bindgen/crates/shared" }
+
+[patch."https://github.com/strict-rs/strict-logos.git"]
+logos = { path = "." }
+logos-cli = { path = "logos-cli" }
+logos-codegen = { path = "logos-codegen" }
+logos-derive = { path = "logos-derive" }
+tests = { path = "tests" }
+[workspace.lints]
+[workspace.lints.clippy]
+absolute_paths                           = "deny"
+# Meta: localized `#[allow(clippy::single_call_fn, reason = "...")]` is
+# permitted where a named helper genuinely improves structure. The companion
+# `template lint-attrs` still rejects every other `#[allow(...)]` / `#[expect(...)]`.
+allow_attributes                         = "allow"
+allow_attributes_without_reason          = "deny"
+arithmetic_side_effects                  = "deny"
+# ─────────────────────────────────────────────────────────────────────────
+# Axis 1 — Type safety
+# ─────────────────────────────────────────────────────────────────────────
+as_conversions                           = "deny"
+as_ptr_cast_mut                          = "deny"
+as_underscore                            = "deny"
+blanket_clippy_restriction_lints         = "allow"   # we intentionally enable restriction individually
+borrow_as_ptr                            = "deny"
+borrowed_box                             = "deny"
+box_collection                           = "deny"
+cargo = { level = "deny", priority = -1 }
+cargo_common_metadata                    = "deny"
+cast_lossless                            = "deny"
+cast_possible_truncation                 = "deny"
+cast_possible_wrap                       = "deny"
+cast_precision_loss                      = "deny"
+cast_ptr_alignment                       = "deny"
+cast_sign_loss                           = "deny"
+char_lit_as_u8                           = "deny"
+clone_on_ref_ptr                         = "deny"
+complexity = { level = "deny", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+create_dir                               = "deny"
+# Debug / "I'll remove this later" artefacts
+dbg_macro                                = "deny"
+# Identifier confusables / unicode hazards
+disallowed_script_idents                 = "deny"
+# Branching should usually read as a decision with a clear shape: guard clauses
+# for fast exits, `match` for exhaustive cases, or a helper when the decision
+# deserves a name.
+#
+# This warning catches long, open-ended `else if` ladders that tend to hide
+# missing cases, duplicate work, or control flow that wants to be modelled more
+# directly. It stays at `warn` because a short chain can still be the clearest
+# expression in local context.
+else_if_without_else                     = "warn"
+empty_drop                               = "deny"
+empty_enum_variants_with_brackets        = "deny"
+empty_enums                              = "deny"
+empty_loop                               = "deny"
+empty_structs_with_brackets              = "deny"
+enum_glob_use                            = "deny"
+error_impl_error                         = "deny"
+exit                                     = "deny"
+expect_used                              = "deny"
+explicit_into_iter_loop                  = "deny"
+explicit_iter_loop                       = "deny"
+float_arithmetic                         = "deny"
+float_cmp                                = "deny"
+float_cmp_const                          = "deny"
+# Bool-flag smells
+fn_params_excessive_bools                = "deny"
+fn_to_numeric_cast_any                   = "deny"
+format_push_string                       = "deny"
+get_unwrap                               = "deny"
+if_then_some_else_none                   = "deny"
+implicit_clone                           = "deny"
+implicit_hasher                          = "deny"
+# ─────────────────────────────────────────────────────────────────────────
+# Intentional `allow`s — these contradict lints we've denied above, or fight
+# idiomatic Rust 2024. Leaving them at `allow` is a conscious choice.
+# ─────────────────────────────────────────────────────────────────────────
+implicit_return                          = "allow"   # contradicts trailing-expr idiom
+indexing_slicing                         = "deny"
+inefficient_to_string                    = "deny"
+# Infinite / runaway loops
+infinite_loop                            = "deny"
+integer_division                         = "deny"
+integer_division_remainder_used          = "deny"
+into_iter_without_iter                   = "deny"
+invalid_upcast_comparisons               = "deny"
+items_after_statements                   = "deny"
+iter_on_empty_collections                = "deny"
+iter_on_single_items                     = "deny"
+iter_over_hash_type                      = "deny"
+iter_without_into_iter                   = "deny"
+large_digit_groups                       = "deny"
+# Large things hiding copy-paste
+large_enum_variant                       = "deny"
+large_futures                            = "deny"
+large_include_file                       = "deny"
+large_stack_arrays                       = "deny"
+large_stack_frames                       = "deny"
+large_types_passed_by_value              = "deny"
+let_underscore_future                    = "deny"
+# Forbid silently discarding must-use values
+let_underscore_must_use                  = "deny"
+let_underscore_untyped                   = "deny"
+linkedlist                               = "deny"
+lossy_float_literal                      = "deny"
+manual_async_fn                          = "deny"
+manual_let_else                          = "deny"
+map_err_ignore                           = "deny"
+map_unwrap_or                            = "deny"
+match_bool                               = "deny"
+match_same_arms                          = "deny"
+match_wild_err_arm                       = "deny"
+match_wildcard_for_single_variants       = "deny"
+# ─────────────────────────────────────────────────────────────────────────
+# Axis 2 — Memory safety (beyond unsafe_code = "forbid")
+# ─────────────────────────────────────────────────────────────────────────
+mem_forget                               = "deny"
+min_ident_chars                          = "deny"
+missing_assert_message                   = "deny"
+missing_asserts_for_indexing             = "deny"
+# Laziness heuristics
+missing_const_for_fn                     = "deny"
+# Document private items too so internal invariants and rationale stay visible.
+missing_docs_in_private_items            = "deny"
+missing_errors_doc                       = "deny"
+missing_panics_doc                       = "deny"
+# ─────────────────────────────────────────────────────────────────────────
+# Axis 4 — Correctness promotions (on top of group deny)
+# ─────────────────────────────────────────────────────────────────────────
+missing_safety_doc                       = "deny"
+mixed_read_write_in_expression           = "deny"
+# ─────────────────────────────────────────────────────────────────────────
+# Axis 3 — Rust 2027 / future-idiom readiness & static dispatch preference
+# ─────────────────────────────────────────────────────────────────────────
+mod_module_files                         = "deny"
+modulo_arithmetic                        = "deny"
+multiple_crate_versions                  = "deny"
+multiple_inherent_impl                   = "deny"
+multiple_unsafe_ops_per_block            = "deny"
+must_use_candidate                       = "deny"
+mutex_atomic                             = "deny"
+mutex_integer                            = "deny"
+naive_bytecount                          = "deny"
+needless_bitwise_bool                    = "deny"
+needless_collect                         = "deny"
+needless_continue                        = "deny"
+needless_for_each                        = "deny"
+needless_pass_by_ref_mut                 = "deny"
+needless_pass_by_value                   = "deny"
+needless_raw_string_hashes               = "deny"
+needless_raw_strings                     = "deny"
+needless_return                          = "deny"
+negative_feature_names                   = "deny"
+no_effect_underscore_binding             = "deny"
+non_ascii_literal                        = "deny"
+non_send_fields_in_send_ty               = "deny"
+nonstandard_macro_braces                 = "deny"
+nursery = { level = "deny", priority = -1 }
+ok_expect                                = "deny"
+option_option                            = "deny"
+or_fun_call                              = "deny"
+panic                                    = "deny"
+panic_in_result_fn                       = "deny"
+partial_pub_fields                       = "deny"
+path_buf_push_overwrite                  = "deny"
+pattern_type_mismatch                    = "deny"
+pedantic = { level = "deny", priority = -1 }
+perf = { level = "deny", priority = -1 }
+print_stderr                             = "deny"
+print_stdout                             = "deny"
+ptr_as_ptr                               = "deny"
+ptr_eq                                   = "deny"
+pub_use                                  = "allow"   # re-export idiom
+question_mark_used                       = "allow"   # `?` is idiomatic
+# Range / time / iter pitfalls
+range_minus_one                          = "deny"
+range_plus_one                           = "deny"
+rc_buffer                                = "deny"
+rc_mutex                                 = "deny"
+redundant_allocation                     = "deny"
+redundant_clone                          = "deny"
+redundant_closure_for_method_calls       = "deny"
+redundant_else                           = "deny"
+redundant_feature_names                  = "deny"
+redundant_pub_crate                      = "deny"
+redundant_type_annotations               = "deny"
+ref_as_ptr                               = "deny"
+ref_binding_to_reference                 = "allow"   # contradicts pattern_type_mismatch
+rest_pat_in_fully_bound_structs          = "deny"
+restriction = { level = "allow", priority = -1 }
+result_large_err                         = "deny"
+result_unit_err                          = "deny"
+return_self_not_must_use                 = "deny"
+same_functions_in_if_condition           = "deny"
+same_name_method                         = "deny"
+self_named_constructors                  = "deny"
+self_named_module_files                  = "allow"   # contradicts mod_module_files
+semicolon_if_nothing_returned            = "deny"
+semicolon_inside_block                   = "allow"   # contradicts semicolon_outside_block
+semicolon_outside_block                  = "deny"
+separated_literal_suffix                 = "allow"   # contradicts unseparated_literal_suffix
+shadow_reuse                             = "deny"
+shadow_same                              = "deny"
+# Shadowing / naming / similarity traps
+shadow_unrelated                         = "deny"
+should_panic_without_expect              = "deny"
+similar_names                            = "deny"
+# Extract helpers when the name teaches the reader something important:
+# capturing a domain rule, isolating validation, ending a borrow before
+# `.await`, or turning a dense branch into a readable step.
+#
+# This warning exists to catch the opposite pattern: one-off wrappers that only
+# shuffle code around and make the call graph noisier without adding meaning.
+# It stays at `warn` because a genuinely clarifying helper is still the right
+# move, even if it currently has a single caller.
+single_call_fn                           = "warn"
+str_to_string                            = "deny"
+string_add                               = "deny"
+string_add_assign                        = "deny"
+string_lit_as_bytes                      = "deny"
+string_lit_chars_any                     = "deny"
+string_slice                             = "deny"
+struct_excessive_bools                   = "deny"
+style = { level = "deny", priority = -1 }
+suboptimal_flops                         = "deny"
+suspicious = { level = "deny", priority = -1 }
+suspicious_operation_groupings           = "deny"
+suspicious_xor_used_as_pow               = "deny"
+tests_outside_test_module                = "deny"
+# ─────────────────────────────────────────────────────────────────────────
+# Axis 5 — Block AI "pragmatic / simpler / TODO" shortcuts
+# ─────────────────────────────────────────────────────────────────────────
+# Stubs masquerading as implementations
+todo                                     = "deny"
+trait_duplication_in_bounds              = "deny"
+transmute_ptr_to_ptr                     = "deny"
+transmute_ptr_to_ref                     = "deny"
+transmute_undefined_repr                 = "deny"
+type_repetition_in_bounds                = "deny"
+unchecked_time_subtraction               = "deny"
+undocumented_unsafe_blocks               = "deny"
+unicode_not_nfc                          = "deny"
+unimplemented                            = "deny"
+# Formatting / macro hygiene
+uninlined_format_args                    = "deny"
+unnecessary_box_returns                  = "deny"
+unnecessary_safety_comment               = "deny"
+unnecessary_safety_doc                   = "deny"
+unnecessary_self_imports                 = "deny"
+unnecessary_wraps                        = "deny"
+unnested_or_patterns                     = "deny"
+unreachable                              = "deny"
+unreadable_literal                       = "deny"
+unseparated_literal_suffix               = "deny"
+unused_async                             = "deny"
+unused_self                              = "deny"
+unused_trait_names                       = "deny"
+unwrap_in_result                         = "deny"
+# Force structured error handling
+unwrap_used                              = "deny"
+use_debug                                = "deny"
+useless_let_if_seq                       = "deny"
+vec_box                                  = "deny"
+verbose_file_reads                       = "deny"
+# Cargo hygiene individuals
+wildcard_dependencies                    = "deny"
+wildcard_enum_match_arm                  = "deny"
+# Scoping / import hygiene
+wildcard_imports                         = "deny"
+[workspace.lints.rust]
+absolute_paths_not_starting_with_crate  = "deny"
+ambiguous_negative_literals             = "deny"
+# Native `async fn` in owned public traits is the workspace async contract: we
+# ban `async_trait` and target stable async-in-trait. Keep the `async fn` form
+# for owned service, port, repository, adapter, validator, lifecycle, reader, and
+# writer traits rather than rustc's manual `-> impl Future` desugaring;
+# `clippy::manual_async_fn` (deny) rejects that escape hatch. Caveat: these
+# futures are not `Send`-bounded — return an explicit `impl Future + Send` for a
+# trait that must be driven across threads.
+async_fn_in_trait                       = "allow"
+deprecated_safe = { level = "deny", priority = -1 }
+elided_lifetimes_in_paths               = "deny"
+future_incompatible = { level = "deny", priority = -1 }
+keyword_idents = { level = "deny", priority = -1 }
+let_underscore = { level = "deny", priority = -1 }
+macro_use_extern_crate                  = "deny"
+meta_variable_misuse                    = "deny"
+# When a small plain-value type can be `Copy`, treat that as a design review
+# prompt rather than a mandate. `Copy` can make APIs nicer for tiny enums,
+# coordinates, IDs, and other value types that behave like numbers.
+#
+# At the same time, `Copy` is a public-semver commitment. Do not add it just to
+# silence the lint if ownership, future extensibility, or drop behavior might
+# matter later.
+missing_copy_implementations            = "warn"
+missing_debug_implementations           = "deny"
+# ── Individual lints not covered by a group ─────────────────────────────
+missing_docs                            = "deny"
+non_ascii_idents                        = "deny"
+nonstandard_style = { level = "deny", priority = -1 }
+noop_method_call                        = "deny"
+redundant_lifetimes                     = "deny"
+refining_impl_trait_internal            = "deny"
+refining_impl_trait_reachable           = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+rust_2021_compatibility = { level = "deny", priority = -1 }
+rust_2024_compatibility = { level = "deny", priority = -1 }
+single_use_lifetimes                    = "deny"
+trivial_casts                           = "deny"
+trivial_numeric_casts                   = "deny"
+unreachable_pub                         = "deny"
+# ── Absolute prohibitions ────────────────────────────────────────────────
+unsafe_code                             = "forbid"
+unused = { level = "deny", priority = -1 }
+unused_extern_crates                    = "deny"
+unused_import_braces                    = "deny"
+unused_lifetimes                        = "deny"
+unused_macro_rules                      = "deny"
+unused_qualifications                   = "deny"
+unused_results                          = "deny"
+variant_size_differences                = "deny"
+[workspace.lints.rustdoc]
+# Real links over raw URLs; balanced backticks; `rust` fences must parse as Rust
+# (label non-Rust examples ```text / ```ignore).
+bare_urls                               = "deny"
+# Intra-doc link integrity: unresolved `[Type]` / `[mod::item]` links, and public
+# items linking to a private one (renders as broken on docs.rs).
+broken_intra_doc_links                  = "deny"
+invalid_rust_codeblocks                 = "deny"
+# Every crate root must carry a `//!` summary (complements `rust::missing_docs`).
+missing_crate_level_docs                = "deny"
+private_intra_doc_links                 = "deny"
+unescaped_backticks                     = "deny"

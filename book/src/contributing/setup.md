@@ -112,3 +112,25 @@ mdbook serve book --open
 
 Any change in the `./book` folder will automatically trigger a new build,
 and the pages will be live-reloaded.
+
+To build the book once, with the link check that `book/book.toml` configures, run:
+
+```bash
+just x book
+```
+
+## Checking the `no_std` build
+
+The crate in `tests/target-cfg` must compile without `std` and without an allocator. It is built for a bare-metal target, which you install once with:
+
+```bash
+rustup target add thumbv7em-none-eabi
+```
+
+Then, from the root folder, build it with each of its features:
+
+```bash
+just x check-nostd
+```
+
+Warnings are errors in this build.

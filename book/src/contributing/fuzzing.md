@@ -6,6 +6,10 @@ Fuzzing is a technique to test a piece of software by injecting randomly generat
 **Logos**' fuzzing crate is powered by [afl.rs](https://github.com/rust-fuzz/afl.rs) that
 finds panics in **Logos**' methods.
 
+The target uses each input as the pattern of a `#[regex]` attribute and of a `#[token]` attribute, and runs the code generator on both. The generator may reject a pattern, and it must not panic on one.
+
+The `fuzz` folder is a workspace of its own, so it has its own `target` folder.
+
 ## Usage
 
 First, make sure you have `cargo-afl` installed,
@@ -26,7 +30,7 @@ cargo afl build
 The recommended way the run tests is with:
 
 ```bash
-cargo afl fuzz -i in -o out ../target/debug/logos-fuzz
+cargo afl fuzz -i in -o out target/debug/logos-fuzz
 ```
 
 Note that it may run for a (very) long time before

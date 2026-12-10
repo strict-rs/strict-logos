@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/codegen.rs
-expression: formatted
----
 #[automatically_derived]
 impl<'a, 'b> ::logos::Logos<'lt> for Token<'a, 'b> {
     type Error = ();
@@ -16,9 +12,9 @@ impl<'a, 'b> ::logos::Logos<'lt> for Token<'a, 'b> {
             {
                 ::core::compile_error!(
                     "Lifetime `'lt` not found in parameters\nAvailable lifetimes: `'a`, `'b`"
-                )
+                );
             }
         }
-        ::core::unimplemented!()
+        ::core::option::Option::None
     }
 }

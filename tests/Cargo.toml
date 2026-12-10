@@ -1,17 +1,23 @@
 [package]
-edition.workspace = true
 name = "tests"
+authors.workspace = true
+categories.workspace = true
+description = "Integration tests and benchmarks for Logos"
+edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+license.workspace = true
 publish = false
+readme = "README.md"
+repository.workspace = true
 rust-version.workspace = true
 version.workspace = true
 
 [dependencies]
 logos = { workspace = true }
+strict-test-support = { workspace = true }
 
 [features]
-forbid_unsafe = [
-    "logos/forbid_unsafe"
-]
 debug = [
     "logos/debug"
 ]
@@ -20,12 +26,14 @@ state_machine_codegen = [
 ]
 
 [dev-dependencies]
-strict-test-support = { workspace = true }
 trybuild = { workspace = true }
 criterion = { workspace = true }
 
 [package.metadata.release]
 release = false
+
+[lints]
+workspace = true
 
 [[bench]]
 harness = false

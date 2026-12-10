@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/codegen.rs
-expression: formatted
----
 #[automatically_derived]
 impl<'s> ::logos::Logos<'s> for Token {
     type Error = &'static str;
@@ -56,16 +52,19 @@ impl<'s> ::logos::Logos<'s> for Token {
             offset: ::core::primitive::usize,
             context: _Option<LogosLeaf>,
         ) -> CallbackResult<'s, Token> {
+            if context.is_none() {
+                lex.end_to_boundary(offset.max(lex.offset() + 1));
+            }
+            if !lex.commit() {
+                return CallbackResult::Error(_make_error(lex));
+            }
             match context {
-                _Option::None => {
-                    lex.end_to_boundary(offset.max(lex.offset() + 1));
-                    CallbackResult::Error(_make_error(lex))
-                }
+                _Option::None => CallbackResult::Error(_make_error(lex)),
                 _Option::Some(LogosLeaf::Leaf0) => CallbackResult::Skip,
                 _Option::Some(LogosLeaf::Leaf1) => {
                     let cb_result = {
                         let lex = lex;
-                        lex.extras.push("inline_callback")
+                        lex.extras_mut().push("inline_callback")
                     };
                     let srv = SkipRetVal::<'s, Token>::construct(cb_result);
                     CallbackResult::from(srv)
@@ -94,12 +93,12 @@ impl<'s> ::logos::Logos<'s> for Token {
         }
         #[derive(::core::clone::Clone, ::core::marker::Copy)]
         enum LogosLeaf {
-            Leaf0 = 0isize,
-            Leaf1 = 1isize,
-            Leaf2 = 2isize,
-            Leaf3 = 3isize,
-            Leaf4 = 4isize,
-            Leaf5 = 5isize,
+            Leaf0,
+            Leaf1,
+            Leaf2,
+            Leaf3,
+            Leaf4,
+            Leaf5,
         }
         fn state0<'s>(
             lex: &mut _Lexer<'s, Token>,

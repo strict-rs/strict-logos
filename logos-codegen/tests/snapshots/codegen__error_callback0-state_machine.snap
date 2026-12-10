@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/codegen.rs
-expression: formatted
----
 #[automatically_derived]
 impl<'s> ::logos::Logos<'s> for TokenA {
     type Error = &'static str;
@@ -52,7 +48,7 @@ impl<'s> ::logos::Logos<'s> for TokenA {
         ) -> <TokenA as Logos<'s>>::Error {
             let lex = lex;
             let error = {
-                lex.extras.push("a");
+                lex.extras_mut().push("a");
                 "a"
             };
             error.into()
@@ -63,12 +59,14 @@ impl<'s> ::logos::Logos<'s> for TokenA {
             offset: ::core::primitive::usize,
             context: _Option<LogosLeaf>,
         ) -> CallbackResult<'s, TokenA> {
+            if context.is_none() {
+                lex.end_to_boundary(offset.max(lex.offset() + 1));
+            }
+            if !lex.commit() {
+                return CallbackResult::Error(_make_error(lex));
+            }
             match context {
-                _Option::None => {
-                    lex.end_to_boundary(offset.max(lex.offset() + 1));
-                    CallbackResult::Error(_make_error(lex))
-                }
-                _Option::Some(_) => ::core::unreachable!("There are no matchable tokens"),
+                _Option::None => CallbackResult::Error(_make_error(lex)),
             }
         }
         #[derive(::core::clone::Clone, ::core::marker::Copy)]

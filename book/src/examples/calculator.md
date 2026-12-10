@@ -30,33 +30,13 @@ $ cargo run --example calculator '1 + 7 * (3 - 4) / 2'
 
 ```
 [AST]
-Add(
-    Int(
-        1,
-    ),
-    Div(
-        Mul(
-            Int(
-                7,
-            ),
-            Sub(
-                Int(
-                    3,
-                ),
-                Int(
-                    4,
-                ),
-            ),
-        ),
-        Int(
-            2,
-        ),
-    ),
-)
+(+ 1 (/ (* 7 (- 3 4)) 2))
 
 [result]
 -2
 ```
+
+The AST is printed with each operator in front of its two operands.
 
 <details>
 <summary><strong>Full source code</strong></summary>
@@ -113,7 +93,7 @@ Next, we define the parser. The code may look a bit complicated if you are not f
 
 ## 4. Evaluator
 
-Evaluating the AST is straightforward. We just implement it using [depth-first search (DFS)](https://en.wikipedia.org/wiki/Depth-first_search) such that the mathematical operations are processed in the correct order.
+Evaluating the AST is straightforward. We just implement it using [depth-first search (DFS)](https://en.wikipedia.org/wiki/Depth-first_search) such that the mathematical operations are processed in the correct order. Every operation is checked, so an overflow or a division by zero is returned as an error.
 
 ```rust,no_run,noplayground
 {{#include ../../../examples/calculator.rs:evaluator}}
@@ -137,7 +117,7 @@ Finally, we put everything together in the `main()` function.
 
 Now that you've implemented a basic calculator, try extending its functionality with the following tasks:
 
-- **Handle zero-division gracefully**: The current evaluator panics when zero-division occurs. Change the return type of the evaluator from `isize` to `Result<isize, String>`, making it possible to return an error message.
+- **Point at the failing operation**: The evaluator reports an overflow or a division by zero without saying where it happened. Keep the span of each operator in the AST, and include it in the error.
 
 - **Add support for the modulo operator (`%`)**: Update the lexer, parser, and evaluator to handle expressions like `10 % 3`.
 

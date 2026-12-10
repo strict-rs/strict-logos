@@ -15,7 +15,7 @@
 + [State machine codegen](./state-machine-codegen.md)
 + [Migration Guide](./migrating.md)
 + [Debugging](./debugging.md)
-+ [Unsafe Code](./unsafe.md)
++ [Safe Code](./safety.md)
 + [Partial lexing](partial.md)
 + [Examples](./examples.md)
   + [Brainfuck interpreter](./examples/brainfuck.md)

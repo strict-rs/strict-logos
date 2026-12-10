@@ -2,7 +2,7 @@
 #[logos(extras = Vec<&'static str>)]
 #[logos(error = &'static str)]
 #[logos(skip "a")]
-#[logos(skip("b", callback = |lex| lex.extras.push("inline_callback")))]
+#[logos(skip("b", callback = |lex| lex.extras_mut().push("inline_callback")))]
 #[logos(skip("c", labelled_callback))]
 #[logos(skip("d", labelled_skip_callback))]
 #[logos(skip("e|f", labelled_result_callback))]

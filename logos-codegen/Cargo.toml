@@ -4,17 +4,15 @@ quote = { workspace = true }
 regex-automata = { workspace = true }
 regex-syntax = { workspace = true }
 syn = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
-rstest = { workspace = true }
-insta = { workspace = true }
 prettyplease = { workspace = true }
+strict-test-support = { workspace = true, features = ["snapbox"] }
 
 [features]
 # Enables debug messages
 debug = []
-# Don't use or generate unsafe code
-forbid_unsafe = []
 # Use the state machine codegen instead of the tailcall codegen
 state_machine_codegen = []
 
@@ -38,3 +36,6 @@ include.workspace = true
 
 [package.metadata.release]
 shared-version = true
+
+[lints]
+workspace = true

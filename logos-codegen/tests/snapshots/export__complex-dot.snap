@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/export.rs
-expression: generated_dot
----
 digraph {
 node[shape=box];
 splines=ortho;

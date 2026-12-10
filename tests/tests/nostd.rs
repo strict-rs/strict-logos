@@ -1,4 +1,4 @@
-//! This test ensures that logos can be used in no_std environments
+//! This test ensures that logos can be used in `no_std` environments
 
 #![no_std]
 

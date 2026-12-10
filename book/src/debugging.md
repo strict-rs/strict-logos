@@ -46,12 +46,25 @@ the "leaves", or different patterns that can be matched by the state machine. A
 leaf is generated for each `#[token(...)]` and `#[regex(...)]` attribute.
 
 ```
-  0: #[token("fast")] ::Fast (priority: 8)
-  1: #[token(".")] ::Period (priority: 2)
-  2: #[regex("[a-zA-Z]+")] ::Text (priority: 2)
+Generated leaf 0: #[token("fast")] ::Fast (priority: 8)
+Generated leaf 1: #[token(".")] ::Period (priority: 2)
+Generated leaf 2: #[regex("[a-zA-Z]+")] ::Text (priority: 2)
 ```
 
-Next, the debug representation of the DFA is printed. For more information on decoding this, see the [`regex-cli` docs](https://docs.rs/crate/regex-cli/latest). Lastly, the actual graph that that the generated Rust code follows is printed (this is usually slightly different than the `regex-automata` graph due to various optimizations that are applied). For our above example, it looks like this:
+Every line of the output starts with the place in the code generator that printed it, such as `[logos-codegen/src/derive.rs:126]`. The listings on this page leave that prefix out.
+
+Next, the automaton that `regex-automata` built from the leaves is listed. Each state starts with its number, followed by `match(n)` for every leaf that it matches. Below it is one line for each transition, with the bytes on the left and the next state on the right. `EOI` stands for the end of the input. For our above example, the listing begins with these states:
+
+```
+0
+1024 match(2)
+1536 match(2)
+  \x00..=@|[..=`|{..=\xff => 1024
+  A..=Z|a..=z => 1536
+  EOI => 1024
+```
+
+Lastly, the actual graph that that the generated Rust code follows is printed (this is usually slightly different than the `regex-automata` graph due to various optimizations that are applied). For our above example, it looks like this:
 
 ```
   state0 => StateData(early(2) ) {
@@ -79,8 +92,7 @@ Next, the debug representation of the DFA is printed. For more information on de
     A..=Z|b..=z => state0
     a => state1
   }
-
-  Root node: State(4)
+Root node: state4
 ```
 
 This graph can help us understand how our patterns are matched,
@@ -140,6 +152,8 @@ You can also specify the name of the file to export to.
 ```rust,no_run,noplayground
 #[logos(export_dir = "export/graph.mmd")]
 ```
+
+The graphs are written when the `debug` feature is enabled. If they cannot be written, for example because the file name ends in neither `.dot` nor `.mmd`, the derive reports a compile error on the enum that says why.
 
 To render the graphs, you can install a plugin in your IDE or use an online tool.
 

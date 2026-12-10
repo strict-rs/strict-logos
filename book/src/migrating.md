@@ -3,6 +3,27 @@
 This page contains guidance for migrating between versions of logos that have
 major breaking changes.
 
+## Changes in 0.17.0
+
+Logos 0.17.0 contains no `unsafe` code and does not panic on any input. See [Safe Code](./safety.md) for what the lexer checks.
+
+### Breaking Changes
+
+- The `forbid_unsafe` feature was removed from every crate. Remove it from the feature list of your dependency. The behavior it selected is now the only one.
+- `Lexer::bump` returns `Result<(), BumpError>`. It used to panic for an offset past the end of the source or inside a UTF-8 code point. A callback that bumps the lexer now handles the result, for example with `lex.bump(n).is_ok()` in a callback that returns `bool`, or with `?` in a callback that returns a `Result`.
+- The `extras` field of `Lexer` is private. Use `Lexer::extras` to read the extras, `Lexer::extras_mut` to change them and `Lexer::into_extras` to take them out of the lexer.
+
+  ```diff
+  - lex.extras.line += 1;
+  + lex.extras_mut().line += 1;
+  ```
+
+- `Lexer::range` was removed. Use `Lexer::span`.
+- `Source::slice_unchecked` and `Chunk::from_ptr` were removed. `Chunk::from_slice` is available in every build.
+- `Source` has two more required methods, `as_slice` and `split_slice`, and `Source::Slice` must implement `Clone` and `Default`, where `Default` is the empty slice. This only concerns code that implements `Source` itself.
+- `logos_codegen::generate` returns `Result<TokenStream, GenerateError>`, and `logos_codegen::strip_attributes` returns `Result<TokenStream, syn::Error>`. `GenerateError::messages` lists the errors, and `GenerateError::into_compile_errors` returns the tokens that the derive macro emits for them.
+- `logos-cli` exits with status 1 for an input that is not a valid lexer definition. It prints the errors and leaves the output file as it was. It used to write code that fails to compile and exit with status 0.
+
 ## Changes in 0.16.0
 
 Logos 0.16.0 was a very large update. As of this writing, the PR changed over

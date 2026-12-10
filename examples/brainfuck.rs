@@ -1,10 +1,10 @@
 //! Brainfuck interpreter written in Rust, using Logos.
 //!
 //! Usage:
-//!     cargo run --example brainfuck <path/to/file>
+//! `cargo run --example brainfuck <path/to/file>`
 //!
 //! Example:
-//!     cargo run --example brainfuck examples/hello_world.bf
+//! `cargo run --example brainfuck examples/hello_world.bf`
 //!
 //! Brainfuck is an esoteric programming language that only
 //! uses 8 single-character commands:
@@ -23,7 +23,6 @@
 //!
 //! Logos is used here to directly transform the code stream
 //! into meaningful `Op` operations (or commands).
-//! Errors, i.e., unknown tokens, are discarded using `filter_map`.
 //!
 //! More details can be found on Wikipedia:
 //! <https://en.wikipedia.org/wiki/Brainfuck>.
@@ -31,19 +30,19 @@
 //! or on <http://brainfuck.org/>.
 
 // ANCHOR: all
-use std::collections::HashMap;
 use std::env;
 use std::fs;
-use std::io::Read;
-use std::io::{
-  self,
-};
+use std::io;
+use std::io::Read as _;
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::slice;
 
 use logos::Logos;
 
 // ANCHOR: tokens
 /// Each [`Op`] variant is a single character.
-#[derive(Debug, Logos)]
+#[derive(Debug, Clone, Copy, Logos)]
 // skip all non-op characters
 #[logos(skip(".|\n", priority = 0))]
 enum Op {
@@ -74,93 +73,169 @@ enum Op {
 }
 // ANCHOR_END: tokens
 
-/// Print one byte to the terminal.
-#[inline(always)]
-fn print_byte(byte: u8) {
-  print!("{}", byte as char);
+/// Size of the data tape, the minimum the language recommends.
+const TAPE_LENGTH: usize = 30_000;
+
+/// Why a Brainfuck program could not run to completion.
+#[derive(Debug, thiserror::Error)]
+pub enum ExecutionError {
+  /// The code contains input the lexer does not accept.
+  #[error("unrecognized input at byte {position}")]
+  Lex {
+    /// Byte offset of the input.
+    position: usize,
+  },
+  /// A `]` has no matching `[`.
+  #[error("unexpected conditional backward jump at operation {position}, does not match any '['")]
+  UnmatchedBackward {
+    /// Index of the unmatched operation.
+    position: usize,
+  },
+  /// One or more `[` have no matching `]`.
+  #[error("unmatched conditional forward jumps at operations {positions:?}, expecting a closing ']' for each of them")]
+  UnmatchedForward {
+    /// Indexes of the unmatched operations.
+    positions: Vec<usize>,
+  },
+  /// The data pointer moved off the tape.
+  #[error("operation {position} moves the data pointer off the tape")]
+  PointerOutOfBounds {
+    /// Index of the operation that moved the pointer.
+    position: usize,
+  },
+  /// A byte could not be read from standard input.
+  #[error("failed to read a byte from standard input")]
+  Input(#[source] io::Error),
+  /// A byte could not be written to standard output.
+  #[error("failed to write a byte to standard output")]
+  Output(#[source] io::Error),
 }
 
-/// Read one byte from the terminal.
-#[inline(always)]
-fn read_byte() -> u8 {
-  let mut input = [0u8; 1];
-  io::stdin()
-    .read_exact(&mut input)
-    .expect("An error occurred while reading byte!");
-  input[0]
+/// Why the example could not run the program.
+#[derive(Debug, thiserror::Error)]
+enum ExampleError {
+  /// No file was named on the command line.
+  #[error("expected a file argument")]
+  MissingArgument,
+  /// The file could not be read.
+  #[error("failed to read {}", path.display())]
+  Read {
+    /// File that could not be read.
+    path:   PathBuf,
+    /// Reason the read failed.
+    #[source]
+    source: io::Error,
+  },
+  /// The program failed.
+  #[error(transparent)]
+  Execution(#[from] ExecutionError),
+}
+
+/// For each operation, the index of its matching jump, or its own index when it is not a jump.
+#[allow(
+  clippy::single_call_fn,
+  reason = "matching the jumps is a separate pass that runs before execution starts"
+)]
+fn match_jumps(operations: &[Op]) -> Result<Vec<usize>, ExecutionError> {
+  let mut jumps: Vec<usize> = (0..operations.len()).collect();
+  let mut open = Vec::new();
+
+  for (position, op) in operations.iter().enumerate() {
+    match *op {
+      Op::CondJumpForward => open.push(position),
+      Op::CondJumpBackward => {
+        let start = open.pop().ok_or(ExecutionError::UnmatchedBackward {
+          position,
+        })?;
+        if let Some(jump) = jumps.get_mut(start) {
+          *jump = position;
+        }
+        if let Some(jump) = jumps.get_mut(position) {
+          *jump = start;
+        }
+      }
+      Op::IncPointer | Op::DecPointer | Op::IncData | Op::DecData | Op::OutData | Op::InpData => {}
+    }
+  }
+
+  if open.is_empty() {
+    Ok(jumps)
+  } else {
+    Err(ExecutionError::UnmatchedForward {
+      positions: open
+    })
+  }
 }
 
 /// Execute Brainfuck code from a string slice.
-pub fn execute(code: &str) {
-  let operations: Vec<_> = Op::lexer(code).collect::<Result<_, _>>().unwrap();
-  let mut data = [0u8; 30_000]; // Minimum recommended size
+///
+/// # Errors
+///
+/// Returns an [`ExecutionError`] for unrecognized input, unmatched jumps, a pointer that leaves
+/// the tape, and failed input or output.
+#[allow(
+  clippy::single_call_fn,
+  reason = "`execute` is the interpreter that the module documentation presents; `main` only reads its input"
+)]
+pub fn execute(code: &str) -> Result<(), ExecutionError> {
+  let mut operations = Vec::new();
+  for (op, span) in Op::lexer(code).spanned() {
+    operations.push(op.map_err(|()| ExecutionError::Lex {
+      position: span.start
+    })?);
+  }
+  let jumps = match_jumps(&operations)?;
+
+  let mut tape = vec![0_u8; TAPE_LENGTH];
   let mut pointer: usize = 0;
-  let len = operations.len();
-
-  // We pre-process matching jump commands, and we create
-  // a mapping between them.
-  let mut queue = Vec::new();
-  let mut pairs = HashMap::new();
-  let mut pairs_reverse = HashMap::new();
-
-  for (i, op) in operations.iter().enumerate() {
-    match op {
-      Op::CondJumpForward => queue.push(i),
-      Op::CondJumpBackward => {
-        if let Some(start) = queue.pop() {
-          pairs.insert(start, i);
-          pairs_reverse.insert(i, start);
-        } else {
-          panic!("Unexpected conditional backward jump at position {}, does not match any '['", i);
-        }
-      }
-      _ => (),
-    }
-  }
-
-  if !queue.is_empty() {
-    panic!(
-      "Unmatched conditional forward jump at positions {:?}, expecting a closing ']' for each of them",
-      queue
-    );
-  }
 
   // ANCHOR: fsm
-  let mut i: usize = 0;
+  let mut position: usize = 0;
   // True program execution.
-  loop {
-    match operations[i] {
-      Op::IncPointer => pointer += 1,
-      Op::DecPointer => pointer -= 1,
-      Op::IncData => data[pointer] = data[pointer].wrapping_add(1),
-      Op::DecData => data[pointer] = data[pointer].wrapping_sub(1),
-      Op::OutData => print_byte(data[pointer]),
-      Op::InpData => data[pointer] = read_byte(),
-      Op::CondJumpForward => {
-        if data[pointer] == 0 {
-          // Skip until matching end.
-          i = *pairs.get(&i).unwrap();
-        }
+  while let Some(op) = operations.get(position) {
+    let off_tape = ExecutionError::PointerOutOfBounds {
+      position,
+    };
+    match *op {
+      Op::IncPointer => pointer = pointer.checked_add(1).ok_or(off_tape)?,
+      Op::DecPointer => pointer = pointer.checked_sub(1).ok_or(off_tape)?,
+      Op::IncData => {
+        let cell = tape.get_mut(pointer).ok_or(off_tape)?;
+        *cell = cell.wrapping_add(1);
       }
-      Op::CondJumpBackward => {
-        if data[pointer] != 0 {
-          // Go back to matching start.
-          i = *pairs_reverse.get(&i).unwrap();
+      Op::DecData => {
+        let cell = tape.get_mut(pointer).ok_or(off_tape)?;
+        *cell = cell.wrapping_sub(1);
+      }
+      Op::OutData => {
+        let cell = tape.get(pointer).ok_or(off_tape)?;
+        io::stdout().write_all(&[*cell]).map_err(ExecutionError::Output)?;
+      }
+      Op::InpData => {
+        let cell = tape.get_mut(pointer).ok_or(off_tape)?;
+        io::stdin().read_exact(slice::from_mut(cell)).map_err(ExecutionError::Input)?;
+      }
+      Op::CondJumpForward | Op::CondJumpBackward => {
+        // A forward jump is taken on a zero cell and a backward jump on a non-zero cell.
+        let jumps_here = matches!(*op, Op::CondJumpForward) == (*tape.get(pointer).ok_or(off_tape)? == 0);
+        if jumps_here && let Some(&target) = jumps.get(position) {
+          position = target;
         }
       }
     }
-    i += 1;
-
-    if i >= len {
-      break;
-    }
+    position = position.saturating_add(1);
   }
   // ANCHOR_END: fsm
+  io::stdout().flush().map_err(ExecutionError::Output)
 }
 
-fn main() {
-  let src = fs::read_to_string(env::args().nth(1).expect("Expected file argument")).expect("Failed to read file");
+fn main() -> Result<(), ExampleError> {
+  let path = env::args_os().nth(1).map(PathBuf::from).ok_or(ExampleError::MissingArgument)?;
+  let src = fs::read_to_string(&path).map_err(|source| ExampleError::Read {
+    path,
+    source,
+  })?;
 
-  execute(src.as_str());
+  execute(src.as_str()).map_err(ExampleError::from)
 }
 // ANCHOR_END: all

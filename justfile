@@ -1,4 +1,4 @@
-set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
+set shell := ["bash", "--norc", "-eu", "-o", "pipefail", "-c"]
 # Local Windows developers get PowerShell (always present) instead of just's
 # default `sh`; installed `template` workflows remain plain invocations
 # under both shells.
@@ -23,9 +23,9 @@ export STASK_VIA_JUST := "1"
 default:
     @just --list --unsorted
 
-# Bootstrap toolchains, targets, cargo tools, and the local pre-commit hook.
-init:
-    template init
+# Initialize or advance staged strict ecosystem adoption.
+init *args:
+    template init {{args}}
 
 # Scaffold a workspace crate with `just new <name>` or `just new <name> --bin`.
 new *args:
@@ -37,7 +37,7 @@ new *args:
 # against `--from`); anything after `--` is forwarded to the underlying cargo
 # tool. Examples: `just lint`, `just lint src`, `just lint src -- --fix`.
 
-# Format the workspace or owning crate with nightly rustfmt.
+# Format the workspace or owning crate.
 fmt *args:
     template fmt --from "{{invocation_directory()}}" {{args}}
 
@@ -126,11 +126,11 @@ gen-lint-template *args:
 # in place: `just migrate-md [PATH]`. PATH may be a file or a directory
 # (recursive); with no PATH it self-heals legacy fragment layouts instead.
 migrate-md *args:
-    template agent migrate --from "{{invocation_directory()}}" {{args}}
+    template docs migrate --from "{{invocation_directory()}}" {{args}}
 
 # Regenerate generated Markdown docs from configured fragments.
 gen-md:
-    template agent generate
+    template docs gen
 
 # Render live repo structure, command, gate, and generated-doc facts.
 repo-overview *args:

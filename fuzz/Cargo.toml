@@ -1,13 +1,20 @@
 [package]
-edition.workspace = true
 name = "logos-fuzz"
 publish = false
-rust-version.workspace = true
+version = "0.0.0"
+edition = "2024"
+
+[workspace]
 
 [dependencies]
-afl = { workspace = true }
-arbitrary = { workspace = true }
-logos-codegen = { workspace = true, features = ["fuzzing"] }
+afl = "0.19"
+arbitrary = "1.5"
+logos-codegen = { path = "../logos-codegen" }
+quote = "1.0.47"
 
 [package.metadata.release]
-shared-version = true
+release = false
+
+# This crate is its own workspace, so it repeats the patch that the repository root applies.
+[patch.crates-io]
+proc-macro2 = { version = "1.0.107", path = "../../strict-proc-macro" }

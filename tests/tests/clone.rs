@@ -1,61 +1,97 @@
-use std::cell::Cell;
+//! Cloning a lexer does not clone, free or leak the token it produced last.
 
-use logos::Logos;
+#[cfg(test)]
+mod tests {
+  use std::cell::Cell;
 
-#[derive(Logos, Clone, Debug, PartialEq)]
-pub enum Token {
-  #[token("a", |_| Evil::default())]
-  Evil(Evil),
-}
+  use logos::Logos;
+  use tests::Compared;
+  use tests::ensure_observed;
 
-#[derive(Debug, Default, PartialEq)]
-pub struct Evil(Box<Cell<u8>>);
-
-impl Clone for Evil {
-  fn clone(&self) -> Self {
-    self.0.set(self.0.get() + 1);
-    Self::default()
+  #[derive(Logos, Clone, Debug, PartialEq)]
+  enum Token {
+    #[token("a", |_| Evil::default())]
+    Evil(Evil),
   }
-}
 
-#[test]
-fn test_it_works_without_cloning() {
-  let mut lexer = Token::lexer("aaa");
-  assert_eq!(lexer.next(), Some(Ok(Token::Evil(Evil::default()))));
-  assert_eq!(lexer.next(), Some(Ok(Token::Evil(Evil::default()))));
-  assert_eq!(lexer.next(), Some(Ok(Token::Evil(Evil::default()))));
-  assert_eq!(lexer.next(), None);
-}
+  /// Counts how often it has been cloned. A clone starts counting from zero.
+  #[derive(Debug, Default, PartialEq)]
+  struct Evil(Box<Cell<u8>>);
 
-#[test]
-fn test_clone_ub() {
-  let mut lexer = Token::lexer("a");
-  assert_eq!(lexer.next(), Some(Ok(Token::Evil(Evil::default()))));
+  impl Clone for Evil {
+    fn clone(&self) -> Self {
+      self.0.set(self.0.get().saturating_add(1));
+      Self::default()
+    }
+  }
 
-  // In logos 0.14.1, this causes use-after-free (UB),
-  // because `Clone` dereferences the value returned by the last call to `lexer.next()`,
-  // which got deallocated.
-  // A real-life example where this could happen is with `Rc`.
-  // Note that it may still pass `cargo test`, it will fail with Miri.
-  let mut lexer2 = lexer.clone();
+  /// A token as the lexer returns it from `next`.
+  type Lexed = Option<Result<Token, ()>>;
 
-  assert_eq!(lexer2.next(), None);
-}
+  /// The clone count of a token when it is produced, after its lexer is cloned, of a clone of the
+  /// token, and after that clone was made. Then the next token of the cloned and of the original
+  /// lexer.
+  type CloneCounts = (Option<u8>, Option<u8>, Option<u8>, Option<u8>, Lexed, Lexed);
 
-#[test]
-fn test_clone_leak() {
-  let mut lexer = Token::lexer("a");
-  let Some(Ok(Token::Evil(evil))) = lexer.next() else {
-    panic!("Expected Token::Evil");
-  };
-  assert_eq!(evil.0.get(), 0);
+  #[test]
+  fn test_it_works_without_cloning() -> Compared<Vec<Result<Token, ()>>> {
+    ensure_observed(
+      Token::lexer("aaa").collect(),
+      vec![
+        Ok(Token::Evil(Evil::default())),
+        Ok(Token::Evil(Evil::default())),
+        Ok(Token::Evil(Evil::default())),
+      ],
+      "every token arrives with a clone count of zero",
+    )
+    .map(drop)
+  }
 
-  // In logos 0.14.1, this causes a memory leak because `evil` is cloned with `lexer`.
-  // This produces `evil.0.get() == 1`. It will fail even on `cargo test`.
-  let mut lexer2 = lexer.clone();
-  assert_eq!(evil.0.get(), 0);
+  #[test]
+  fn test_clone_ub() -> Compared<(Lexed, Lexed, Lexed)> {
+    let mut lexer = Token::lexer("a");
+    let produced = lexer.next();
 
-  assert_eq!(lexer2.next(), None);
-  let _ = evil.clone();
-  assert_eq!(evil.0.get(), 1);
+    // In logos 0.14.1, this causes use-after-free (UB),
+    // because `Clone` dereferences the value returned by the last call to `lexer.next()`,
+    // which got deallocated.
+    // A real-life example where this could happen is with `Rc`.
+    // Note that it may still pass `cargo test`, it will fail with Miri.
+    let mut cloned = lexer.clone();
+
+    ensure_observed(
+      (produced, cloned.next(), lexer.next()),
+      (Some(Ok(Token::Evil(Evil::default()))), None, None),
+      "a lexer cloned after its last token is at the end of the input, like the original",
+    )
+    .map(drop)
+  }
+
+  #[test]
+  fn test_clone_leak() -> Compared<CloneCounts> {
+    let mut lexer = Token::lexer("a");
+    let evil = lexer.next().and_then(Result::ok).map(|Token::Evil(evil)| evil);
+    let count = || evil.as_ref().map(|token| token.0.get());
+    let produced = count();
+
+    // In logos 0.14.1, this causes a memory leak because `evil` is cloned with `lexer`.
+    // This produces a clone count of 1. It will fail even on `cargo test`.
+    let mut cloned = lexer.clone();
+    let after_lexer_clone = count();
+
+    let copy = evil.clone();
+    ensure_observed(
+      (
+        produced,
+        after_lexer_clone,
+        copy.map(|token| token.0.get()),
+        count(),
+        cloned.next(),
+        lexer.next(),
+      ),
+      (Some(0), Some(0), Some(0), Some(1), None, None),
+      "cloning the lexer leaves the token's clone count alone, and cloning the token raises it by one",
+    )
+    .map(drop)
+  }
 }

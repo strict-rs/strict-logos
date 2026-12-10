@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/codegen.rs
-expression: formatted
----
 #[automatically_derived]
 impl<'s> ::logos::Logos<'s> for Token {
     type Error = ();
@@ -16,29 +12,29 @@ impl<'s> ::logos::Logos<'s> for Token {
             {
                 ::core::compile_error!(
                     "The pattern #[token(\"a\")] ::A can match simultaneously with the following variants:\n  #[token(\"a\")] ::B\n\n(all at the priority 2)"
-                )
+                );
             }
             {
                 ::core::compile_error!(
                     "The pattern #[token(\"a\")] ::B can match simultaneously with the following variants:\n  #[token(\"a\")] ::A\n\n(all at the priority 2)"
-                )
+                );
             }
             {
                 ::core::compile_error!(
                     "The pattern #[token(\"1\")] ::One can match simultaneously with the following variants:\n  #[regex(\"1\")] ::Two\n  #[regex(\"1\")] ::Three\n\n(all at the priority 2)"
-                )
+                );
             }
             {
                 ::core::compile_error!(
                     "The pattern #[regex(\"1\")] ::Two can match simultaneously with the following variants:\n  #[token(\"1\")] ::One\n  #[regex(\"1\")] ::Three\n\n(all at the priority 2)"
-                )
+                );
             }
             {
                 ::core::compile_error!(
                     "The pattern #[regex(\"1\")] ::Three can match simultaneously with the following variants:\n  #[token(\"1\")] ::One\n  #[regex(\"1\")] ::Two\n\n(all at the priority 2)"
-                )
+                );
             }
         }
-        ::core::unimplemented!()
+        ::core::option::Option::None
     }
 }

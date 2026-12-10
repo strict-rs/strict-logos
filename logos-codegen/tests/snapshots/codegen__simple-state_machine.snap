@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/codegen.rs
-expression: formatted
----
 #[automatically_derived]
 impl<'s> ::logos::Logos<'s> for Token {
     type Error = ();
@@ -56,17 +52,20 @@ impl<'s> ::logos::Logos<'s> for Token {
             offset: ::core::primitive::usize,
             context: _Option<LogosLeaf>,
         ) -> CallbackResult<'s, Token> {
+            if context.is_none() {
+                lex.end_to_boundary(offset.max(lex.offset() + 1));
+            }
+            if !lex.commit() {
+                return CallbackResult::Error(_make_error(lex));
+            }
             match context {
-                _Option::None => {
-                    lex.end_to_boundary(offset.max(lex.offset() + 1));
-                    CallbackResult::Error(_make_error(lex))
-                }
+                _Option::None => CallbackResult::Error(_make_error(lex)),
                 _Option::Some(LogosLeaf::Leaf0) => CallbackResult::Emit(Token::Letter),
             }
         }
         #[derive(::core::clone::Clone, ::core::marker::Copy)]
         enum LogosLeaf {
-            Leaf0 = 0isize,
+            Leaf0,
         }
         #[derive(::core::clone::Clone, ::core::marker::Copy)]
         enum LogosState {

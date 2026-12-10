@@ -1,7 +1,3 @@
----
-source: logos-codegen/tests/codegen.rs
-expression: formatted
----
 #[automatically_derived]
 impl<'s> ::logos::Logos<'s> for TokenA {
     type Error = ();
@@ -13,51 +9,89 @@ impl<'s> ::logos::Logos<'s> for TokenA {
         ::core::result::Result<Self, <Self as ::logos::Logos<'s>>::Error>,
     > {
         fn _logos_derive_compile_errors() {
-            { ::core::compile_error!("Error type can be defined only once") }
-            { ::core::compile_error!("Previous definition here") }
             {
-                ::core::compile_error!(
-                    "Expected a Rust type in #[logos(error = Type)] or #[logos(error(Type, ...))]"
-                )
+                ::core::compile_error!("Error type can be defined only once");
+            }
+            {
+                ::core::compile_error!("Previous definition here");
             }
             {
                 ::core::compile_error!(
                     "Expected a Rust type in #[logos(error = Type)] or #[logos(error(Type, ...))]"
-                )
+                );
             }
-            { ::core::compile_error!("Error type can be defined only once") }
-            { ::core::compile_error!("Previous definition here") }
+            {
+                ::core::compile_error!(
+                    "Expected a Rust type in #[logos(error = Type)] or #[logos(error(Type, ...))]"
+                );
+            }
+            {
+                ::core::compile_error!("Error type can be defined only once");
+            }
+            {
+                ::core::compile_error!("Previous definition here");
+            }
             {
                 ::core::compile_error!(
                     "Expected a named argument at this position\n\nhint: If you are trying to define a callback here use: callback = ..."
-                )
+                );
             }
-            { ::core::compile_error!("Error type can be defined only once") }
-            { ::core::compile_error!("Previous definition here") }
+            {
+                ::core::compile_error!("Error type can be defined only once");
+            }
+            {
+                ::core::compile_error!("Previous definition here");
+            }
             {
                 ::core::compile_error!(
                     "Expected: #[logos(error = SomeType)] or #[logos(error(SomeType[, callback))]"
-                )
+                );
             }
-            { ::core::compile_error!("Callback missing a body") }
-            { ::core::compile_error!("Not a valid callback") }
-            { ::core::compile_error!("Error type can be defined only once") }
-            { ::core::compile_error!("Previous definition here") }
-            { ::core::compile_error!("Expected: callback = ...") }
-            { ::core::compile_error!("Error type can be defined only once") }
-            { ::core::compile_error!("Previous definition here") }
-            { ::core::compile_error!("Callback has been already set") }
-            { ::core::compile_error!("Previous callback set here") }
-            { ::core::compile_error!("Error type can be defined only once") }
-            { ::core::compile_error!("Previous definition here") }
+            {
+                ::core::compile_error!("Callback missing a body");
+            }
+            {
+                ::core::compile_error!("Not a valid callback");
+            }
+            {
+                ::core::compile_error!("Error type can be defined only once");
+            }
+            {
+                ::core::compile_error!("Previous definition here");
+            }
+            {
+                ::core::compile_error!("Expected: callback = ...");
+            }
+            {
+                ::core::compile_error!("Error type can be defined only once");
+            }
+            {
+                ::core::compile_error!("Previous definition here");
+            }
+            {
+                ::core::compile_error!("Callback has been already set");
+            }
+            {
+                ::core::compile_error!("Previous callback set here");
+            }
+            {
+                ::core::compile_error!("Error type can be defined only once");
+            }
+            {
+                ::core::compile_error!("Previous definition here");
+            }
             {
                 ::core::compile_error!(
                     "Unknown nested attribute: unknown_attribute\n\nExpected one of: callback"
-                )
+                );
             }
-            { ::core::compile_error!("Error type can be defined only once") }
-            { ::core::compile_error!("Previous definition here") }
+            {
+                ::core::compile_error!("Error type can be defined only once");
+            }
+            {
+                ::core::compile_error!("Previous definition here");
+            }
         }
-        ::core::unimplemented!()
+        ::core::option::Option::None
     }
 }

@@ -2,7 +2,7 @@
 name = "tests-target-cfg"
 publish = false
 version = "0.0.0"
-edition = "2021"
+edition = "2024"
 
 [workspace]
 
@@ -10,9 +10,6 @@ edition = "2021"
 logos = { path = "../..", default-features = false, features = ["export_derive"] }
 
 [features]
-forbid_unsafe = [
-    "logos/forbid_unsafe"
-]
 debug = [
     "logos/debug"
 ]
@@ -21,6 +18,11 @@ state_machine_codegen = [
 ]
 
 [dev-dependencies]
+strict-test-support = { version = "0.2.0", default-features = false, path = "../../../strict-standard-rs/crates/strict-test-support" }
 
 [package.metadata.release]
 release = false
+
+# This crate is its own workspace, so it repeats the patch that the repository root applies.
+[patch.crates-io]
+proc-macro2 = { version = "1.0.107", path = "../../../strict-proc-macro" }
