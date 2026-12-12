@@ -17,6 +17,7 @@ state_machine_codegen = ["logos-codegen/state_machine_codegen"]
 
 [package]
 name = "logos-cli"
+publish = ["strict"]
 authors.workspace = true
 categories.workspace = true
 description.workspace = true

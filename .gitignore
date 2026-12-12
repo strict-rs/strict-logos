@@ -23,6 +23,7 @@ cov/
 # Track the workspace resolution and ignore generated lockfiles in nested packages.
 Cargo.lock
 !/Cargo.lock
+!/stask/Cargo.lock
 
 # Editor / IDE
 .idea/

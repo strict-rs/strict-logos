@@ -1,5 +1,5 @@
 [workspace]
-members = ["./","logos-cli", "logos-codegen", "logos-derive", "tests", "stask"]
+members = ["./", "logos-cli", "logos-codegen", "logos-derive", "tests"]
 exclude = ["fuzz", "tests/target-cfg"]
 resolver = "3"
 
@@ -23,6 +23,7 @@ publish = false
 
 [package]
 name = "logos"
+publish = ["strict"]
 authors.workspace = true
 categories.workspace = true
 description.workspace = true
@@ -114,10 +115,10 @@ name = "json-reader"
 path = "examples/json_reader.rs"
 
 [workspace.dependencies]
-logos = { version = "0.17.0", path = ".", features = ["export_derive"] }
-logos-derive = { version = "0.17.0", path = "logos-derive" }
-logos-codegen = { version = "0.17.0", path = "logos-codegen" }
-proc-macro2 = { version = "1", features = ["span-locations"], path = "../strict-proc-macro" }
+logos = { version = "0.17.0", path = ".", registry = "strict", features = ["export_derive"] }
+logos-derive = { version = "=0.17.0", path = "logos-derive", registry = "strict" }
+logos-codegen = { version = "=0.17.0", path = "logos-codegen", registry = "strict" }
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 quote = "1.0.47"
 regex-automata = "0.4.19"
 regex-syntax = "0.8.12"
@@ -127,44 +128,18 @@ fs-err = "3.3.2"
 prettyplease = "0.3.0"
 ariadne = { version = "0.6", features = ["auto-color"] }
 chumsky = { version = "0.14.2" }
-trybuild = { version = "1.0.126", path = "../strict-trybuild"}
-strict-standard = { version = "0.2.0", path = "../strict-standard-rs/crates/strict-standard" }
-strict-test-support = { version = "0.2.0",   default-features = false, path = "../strict-standard-rs/crates/strict-test-support" }
-thiserror = { version = "2.1.0",   default-features = false, path = "../strict-thiserror" }
+trybuild = { version = "1.0.128", registry = "strict" }
+strict-standard = { version = "0.2.0", registry = "strict" }
+strict-test-support = { version = "0.2.0", default-features = false, registry = "strict" }
+thiserror = { version = "2.1.0", default-features = false, registry = "strict" }
 criterion = { version = "5.0.2", package = "codspeed-criterion-compat" }
-template-stask = { version = "0.6.1", path = "../template-rs/crates/template-stask"}
-template-core = { version = "0.6.1", path = "../template-rs/crates/template-core" }
-bpaf = { version = "0.10.0", default-features = false, path = "../strict-bpaf" }
+bpaf = { version = "0.10.0", default-features = false, registry = "strict" }
 
 [patch.crates-io]
-chrono = { version = "0.5.0", path = "../strict-chrono"}
-logos = { path = "." }
-logos-cli = { path = "logos-cli" }
-logos-codegen = { path = "logos-codegen" }
-logos-derive = { path = "logos-derive" }
-proc-macro2 = { version = "1.0.107", path = "../strict-proc-macro"}
-wasm-bindgen = { version = "0.2.130", path = "../wasm-bindgen"}
-web-sys = { version = "0.3.107", path = "../wasm-bindgen/crates/web-sys"}
-"bpaf" = {  version = "0.10.0", path = "../strict-bpaf" }
-"js-sys" = {  version = "0.3.107", path = "../wasm-bindgen/crates/js-sys" }
-"lock_api" = {  version = "0.5.0", path = "../parking_lot/lock_api" }
-"parking_lot" = {  version = "0.13.0", path = "../parking_lot" }
-"parking_lot_core" = {  version = "0.10.0", path = "../parking_lot/core" }
-"rowan" = {  version = "0.17.0", path = "../strict-rowan" }
-"taplo" = {  version = "0.16.0", path = "../strict-taplo/crates/taplo" }
-"thiserror" = {  version = "2.1.0", path = "../strict-thiserror" }
-"thiserror-impl" = {  version = "2.1.0", path = "../strict-thiserror/impl" }
-"trybuild" = {  version = "1.0.126", path = "../strict-trybuild" }
-"wasm-bindgen-macro" = {  version = "0.2.130", path = "../wasm-bindgen/crates/macro" }
-"wasm-bindgen-macro-support" = {  version = "0.2.130", path = "../wasm-bindgen/crates/macro-support" }
-"wasm-bindgen-shared" = {  version = "0.2.130", path = "../wasm-bindgen/crates/shared" }
+proc-macro2 = { version = "=1.0.108", registry = "strict" }
+quote = { version = "=1.0.48", registry = "strict" }
+syn = { version = "=3.0.11", registry = "strict" }
 
-[patch."https://github.com/strict-rs/strict-logos.git"]
-logos = { path = "." }
-logos-cli = { path = "logos-cli" }
-logos-codegen = { path = "logos-codegen" }
-logos-derive = { path = "logos-derive" }
-tests = { path = "tests" }
 [workspace.lints]
 [workspace.lints.clippy]
 absolute_paths                           = "deny"

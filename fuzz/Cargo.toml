@@ -17,4 +17,6 @@ release = false
 
 # This crate is its own workspace, so it repeats the patch that the repository root applies.
 [patch.crates-io]
-proc-macro2 = { version = "1.0.107", path = "../../strict-proc-macro" }
+proc-macro2 = { version = "=1.0.108", registry = "strict" }
+quote = { version = "=1.0.48", registry = "strict" }
+syn = { version = "=3.0.11", registry = "strict" }

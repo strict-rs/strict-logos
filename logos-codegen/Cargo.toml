@@ -21,6 +21,7 @@ bench = false
 
 [package]
 name = "logos-codegen"
+publish = ["strict"]
 authors.workspace = true
 categories.workspace = true
 description.workspace = true

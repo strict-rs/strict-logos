@@ -13,6 +13,7 @@ proc-macro = true
 
 [package]
 name = "logos-derive"
+publish = ["strict"]
 authors.workspace = true
 categories.workspace = true
 description.workspace = true
