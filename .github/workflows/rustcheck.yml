@@ -7,6 +7,9 @@ on:
 
 name: Cargo check
 
+env:
+  CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
+
 jobs:
   cargo_check:
     runs-on: ubuntu-latest

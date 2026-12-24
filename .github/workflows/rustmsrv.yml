@@ -7,6 +7,9 @@ on:
 
 name: MSRV check
 
+env:
+  CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
+
 jobs:
   msrv_check:
     runs-on: ubuntu-latest

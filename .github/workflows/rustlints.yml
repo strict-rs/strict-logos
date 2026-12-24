@@ -7,6 +7,9 @@ on:
 
 name: Rust lints
 
+env:
+  CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
+
 jobs:
   clippy:
     name: Clippy

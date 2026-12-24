@@ -10,6 +10,9 @@ on:
     branches: [master]
   workflow_dispatch:
 
+env:
+  CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
+
 jobs:
   test:
     name: Coverage

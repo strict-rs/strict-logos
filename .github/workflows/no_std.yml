@@ -11,6 +11,7 @@ defaults:
     working-directory: tests/target-cfg
 
 env:
+  CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
   CARGO_TERM_COLOR: always
   RUSTFLAGS: '-D warnings'
 
