@@ -13,6 +13,9 @@ on:
 permissions:
   pull-requests: write
 
+env:
+  CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
+
 jobs:
   benchmark:
     runs-on: ubuntu-latest

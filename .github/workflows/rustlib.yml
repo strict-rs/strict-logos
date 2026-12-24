@@ -7,13 +7,17 @@ on:
 
 name: Library testing
 
+env:
+  CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
+
 jobs:
   tests:
     name: Tests
     strategy:
+      fail-fast: false
       matrix:
         rust:
-        - 1.80.0 # current MSRV
+        - 1.100.0 # current MSRV
         - stable
         - nightly
         os:

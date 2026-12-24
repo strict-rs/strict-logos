@@ -1,13 +1,23 @@
 [package]
-edition.workspace = true
+edition = "2024"
 name = "logos-fuzz"
+version = "0.0.0"
 publish = false
-rust-version.workspace = true
+rust-version = "1.100"
+
+[workspace]
+resolver = "3"
 
 [dependencies]
-afl = { workspace = true }
-arbitrary = { workspace = true }
-logos-codegen = { workspace = true, features = ["fuzzing"] }
+afl = "0.18"
+arbitrary = "1.4"
+logos-codegen = { path = "../logos-codegen" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+
+[patch.crates-io]
+proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+syn = { version = "3.0.13", registry = "cargo-upgrade" }
 
 [package.metadata.release]
-shared-version = true
+release = false

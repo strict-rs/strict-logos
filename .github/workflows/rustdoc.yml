@@ -7,6 +7,9 @@ on:
 
 name: Rustdoc
 
+env:
+  CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
+
 jobs:
   publish:
     name: Build docs

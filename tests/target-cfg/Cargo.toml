@@ -2,9 +2,16 @@
 name = "tests-target-cfg"
 publish = false
 version = "0.0.0"
-edition = "2021"
+edition = "2024"
+rust-version = "1.100"
 
 [workspace]
+resolver = "3"
+
+[patch.crates-io]
+proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+syn = { version = "3.0.13", registry = "cargo-upgrade" }
 
 [dependencies]
 logos = { path = "../..", default-features = false, features = ["export_derive"] }

@@ -20,8 +20,11 @@ cov/
 # Rustfmt backup
 **/*.bk
 
-# Intentionally do not lock
+# Track the workspace, target fixture, and independent runner.
 Cargo.lock
+!/Cargo.lock
+!/tests/target-cfg/Cargo.lock
+!/stask/Cargo.lock
 
 # Editor / IDE
 .idea/

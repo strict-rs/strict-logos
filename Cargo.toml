@@ -1,6 +1,6 @@
 [workspace]
 members = ["logos-cli", "logos-codegen", "logos-derive", "tests"]
-exclude = ["fuzz", "tests/target-cfg"]
+exclude = ["fuzz", "tests/target-cfg", "stask"]
 resolver = "3"
 
 [workspace.package]
@@ -15,13 +15,15 @@ homepage = "https://logos.maciej.codes/"
 keywords = ["lexer", "lexical", "tokenizer", "parser", "no_std"]
 license = "MIT OR Apache-2.0"
 readme = "README.md"
-repository = "https://github.com/maciejhirsz/logos"
-rust-version = "1.98"
-version = "0.17.0"
-include = ["build.rs", "/src/", "/examples/", "/tests/", "LICENSE-MIT", "LICENSE-APACHE"]
+repository = "https://github.com/strict-rs/strict-logos"
+rust-version = "1.100"
+version = "0.17.2"
+publish = ["cargo-upgrade"]
+include = ["/build.rs", "/src/", "/examples/", "/tests/", "/LICENSE-MIT", "/LICENSE-APACHE", "/README.md"]
 
 [package]
 name = "logos"
+publish.workspace = true
 authors.workspace = true
 categories.workspace = true
 description.workspace = true
@@ -37,7 +39,7 @@ include.workspace = true
 
 [package.metadata.release]
 pre-release-replacements = [
-  {file="book/src/getting-started.md", search="logos = \"[0-9]+\\.[0-9]+\\.[0-9]+\"", replace="logos = \"{{version}}\"", exactly=1},
+  {file="book/src/getting-started.md", search='logos = \{ version = "[0-9]+\.[0-9]+\.[0-9]+"', replace='logos = { version = "{{version}}"', exactly=1},
 ]
 shared-version = true
 
@@ -69,11 +71,11 @@ bench = {lto = true}
 release = {lto = true}
 
 [dependencies]
-logos-derive = {version = "0.17.0", path = "./logos-derive", optional = true}
+logos-derive = { workspace = true, optional = true }
 
 [dev-dependencies]
-ariadne = {version = "0.6", features = ["auto-color"]}
-chumsky = {version = "0.13.0" }
+ariadne.workspace = true
+chumsky.workspace = true
 logos = { path = ".", features = ["export_derive"] }
 
 [[example]]
@@ -110,28 +112,32 @@ name = "json-reader"
 path = "examples/json_reader.rs"
 
 [workspace.dependencies]
-logos = { version = "0.17.0", path = ".", features = ["export_derive"] }
-logos-derive = { version = "0.17.0", path = "./logos-derive" }
-logos-codegen = { version = "0.17.0", path = "./logos-codegen" }
-proc-macro2 = "1.0.107"
-quote = "1.0.47"
-regex-automata = "0.4.18"
-regex-syntax = "0.8.11"
-syn = { version = "3.0.6", features = ["full", "visit-mut"] }
-anyhow = "1.0.104"
-clap = {version = "4.6.7", features = ["derive"] }
-fs-err = "3.3.1"
-afl = "0.18"
-arbitrary = "1.4"
+logos = { version = "0.17.2", path = ".", registry = "cargo-upgrade", features = ["export_derive"] }
+logos-derive = { version = "=0.17.2", path = "logos-derive", registry = "cargo-upgrade" }
+logos-codegen = { version = "=0.17.2", path = "logos-codegen", registry = "cargo-upgrade" }
+proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+regex-automata = "0.4.19"
+regex-syntax = "0.8.12"
+syn = { version = "3.0.13", registry = "cargo-upgrade", features = ["full", "visit-mut"] }
+anyhow = "1.0.105"
+clap = {version = "4.6.10", features = ["derive"] }
+fs-err = "3.3.3"
 assert_cmd = "2.2.2"
 assert_fs = "1.1.4"
-insta = "1.48.0"
+insta = "1.49.0"
 predicates = "3.1.4"
-rstest = "0.27.0"
+rstest = "0.29.1"
 prettyplease = "0.3.0"
 ariadne = { version = "0.6", features = ["auto-color"] }
-chumsky = { version = "0.13.0" }
-trybuild = { version = "1.0.118", git = "https://github.com/strict-rs/strict-trybuild.git", branch = "strict" }
+chumsky = { version = "0.14.2" }
+trybuild = "1.0.128"
 criterion = { version = "5.0.2", package = "codspeed-criterion-compat" }
-template-core = { version = "0.3.0", git = "https://github.com/earthlings-dev/template-rs.git", branch = "main" }
-template-stask = { version = "0.3.0", git = "https://github.com/earthlings-dev/template-rs.git", branch = "main" }
+
+[patch.crates-io]
+js-sys = { version = "0.3.109", registry = "cargo-upgrade" }
+proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+syn = { version = "3.0.13", registry = "cargo-upgrade" }
+wasm-bindgen = { version = "0.2.132", registry = "cargo-upgrade" }
+web-sys = { version = "0.3.109", registry = "cargo-upgrade" }
