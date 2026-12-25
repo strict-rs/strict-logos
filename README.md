@@ -4,6 +4,10 @@
 
 # Logos
 
+This fork provides checked cursor changes and explicit access to lexer extras. Use `cargo add logos --registry cargo-strict` to select the checked implementation. Call `extras()` or `extras_mut()` to borrow the extras and `into_extras()` to take ownership. Handle the result of `bump` before continuing. A boundary error or arithmetic overflow leaves the token and remainder unchanged.
+
+The following badges describe the upstream project.
+
 [![Book](https://github.com/maciejhirsz/logos/actions/workflows/pages.yml/badge.svg?branch=master)](https://logos.maciej.codes/)
 [![Crates.io version shield](https://img.shields.io/crates/v/logos.svg)](https://crates.io/crates/logos)
 [![Docs](https://docs.rs/logos/badge.svg)](https://docs.rs/logos)

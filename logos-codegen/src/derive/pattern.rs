@@ -88,12 +88,13 @@ impl Pattern {
     Self::complexity(&self.hir)
   }
 
-  /// Priority contribution of `hir`: two per character or class, multiplied by repetition minimums.
+  /// Count two priority units per character, non-UTF-8 literal byte, or class and apply repetition
+  /// minimums.
   fn complexity(hir: &Hir) -> usize {
     match *hir.kind() {
       HirKind::Empty | HirKind::Look(_) => 0,
       HirKind::Literal(ref lit) => str::from_utf8(&lit.0)
-        .map_or_else(|_| lit.0.len(), |text| text.chars().count())
+        .map_or(lit.0.len(), |text| text.chars().count())
         .saturating_mul(2),
       HirKind::Class(_) => 2,
       HirKind::Repetition(ref repetition) => {
@@ -143,5 +144,28 @@ impl fmt::Display for Pattern {
       PatternKind::Token => write!(f, "#[token({})]", self.source),
       PatternKind::Regex => write!(f, "#[regex({})]", self.source),
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use strict_test_support::ComparisonFailure;
+  use strict_test_support::ensure_eq;
+
+  use super::Pattern;
+
+  /// Priorities of the Unicode and binary literals in that order.
+  type Priorities = [usize; 2];
+
+  #[test]
+  fn priority_counts_unicode_scalars_and_preserves_non_utf8_bytes() -> Result<(), ComparisonFailure<Priorities, Priorities>> {
+    let text = Pattern::compile_lit("\u{e9}".as_bytes(), String::from(r#""\u{e9}""#));
+    let binary = Pattern::compile_lit(b"\xc3\xff", String::from(r#"b"\xc3\xff""#));
+    ensure_eq(
+      [text.priority(), binary.priority()],
+      [2, 4],
+      "two bytes can represent one Unicode scalar or two byte positions",
+    )
+    .map(drop)
   }
 }

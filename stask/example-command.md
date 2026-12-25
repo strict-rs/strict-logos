@@ -2,25 +2,27 @@
 
 # Worked `just x` Extension Command
 
-The template ships with an intentionally empty repository-specific extension registry. Standard workflows remain owned by the installed `template` binary; `just x` is the only consumer-compiled command seam.
+The repository registers `book` and `check-nostd` under `just x`. The installed `template` binary owns the standard workflows.
 
 This example adds `just x release-notes -- --since <REF>` without changing the `justfile`, the installed catalog, or any reusable workflow crate.
 
 ## Add the parser dependency
 
-The `stask` crate already depends on `bpaf` for parsers, on `thiserror` for typed registration errors and on `template-core` for the command context and output:
+Reuse the dependencies in the independent `stask/Cargo.toml` when adding a command beside `book` and `check-nostd`. Keep `publish = false`. Match the `bpaf` and `template-core` sources used by `template-stask` so the parser and handler share types. Check each provider on its declared index before refreshing `stask/Cargo.lock`.
 
 ```toml
 [dependencies]
-bpaf.workspace = true
-thiserror.workspace = true
-template-core.workspace = true
-template-stask.workspace = true
+bpaf = { version = "0.10.1", registry = "cargo-strict", default-features = false }
+template-core = { version = "0.17.1", registry = "cargo-strict" }
+template-stask = { version = "0.17.1", registry = "cargo-strict" }
+thiserror = { version = "2.1.2", registry = "cargo-upgrade", default-features = false }
 ```
+
+Use `cargo-upgrade` for the bootstrap error derive until the compatible runtime and its exact derive are available on `cargo-strict`. Keep Taplo on the local checked lexer so its callbacks can handle `BumpError`.
 
 ## Register the command
 
-Add the parser, the command variant and the handler to the registry in `stask/src/extensions.rs`, beside the commands it already holds. A registry with this one command alone looks like this:
+Add the parser, command variant, and handler to the existing registry in `stask/src/extensions.rs`. Keep the existing commands and their tests. The example shows the new command in isolation.
 
 ```rust
 //! Consumer-owned registry for `just x <name>` commands.

@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "logos"
-version = "0.17.0"
+version = "0.17.2"
 dependencies = [
  "logos-derive",
  "thiserror",
@@ -21,7 +21,7 @@ dependencies = [
 
 [[package]]
 name = "logos-codegen"
-version = "0.17.0"
+version = "0.17.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "logos-derive"
-version = "0.17.0"
+version = "0.17.2"
 dependencies = [
  "logos-codegen",
 ]
@@ -46,18 +46,18 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "proc-macro2"
-version = "1.0.108"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "6488b7379efc44f65e1e42c754760185f9aa985773685664c1e87d0fe97c5110"
+version = "1.0.111"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "710a74cd700b20f1d228655542d363331290a585475cdf368792e9a9d4cf737b"
 dependencies = [
  "unicode-ident",
 ]
 
 [[package]]
 name = "quote"
-version = "1.0.48"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "ecac88a267cc90290ae8527820d8df4504750f1090df204f8c4c1ad68a8ea2f0"
+version = "1.0.50"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "fbbc9538a006f953be5df3d395d3d8cebd3a09d54976ad0234fc09fb86e11e83"
 dependencies = [
  "proc-macro2",
 ]
@@ -81,18 +81,18 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "strict-test-support"
-version = "0.2.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "30bf5db5b98730002f77eee8c03e948ec9b3201962c2ac79eee82b746277f4e6"
+version = "0.5.3"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "b9929e09b7332d673015bfa0a16a0e3ada011198d070f82abc9eedbb17088789"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "syn"
-version = "3.0.11"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "b52c6c4f95cff967ea1ad2f7266e13b9071816eb856f732d818030223cb8d7b9"
+version = "3.0.13"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "5d427831bcfc2a4bbbf89edd3892cbdfb99b4dbd865362ab56cf15e1e79add73"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -109,18 +109,18 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.1.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "8f83a0210adfc5cfdd6fb783fccd8c6a81140bc57be95564421d0d66d063fd6a"
+version = "2.1.3"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "b9fc1837002f7d7dbecdd4a89a0231d6a6915e08e3397ba4e29362cb77af3ad3"
 dependencies = [
  "thiserror-impl",
 ]
 
 [[package]]
 name = "thiserror-impl"
-version = "2.1.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "3db372be0c1736bebe8c1918e7b3dccafcc30ca6ee66a644a02506a23eac0fc4"
+version = "2.1.3"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "4e3a16ddfa346352546d6fd46740b6ecdc7478929337a27501efb6dcaa909caf"
 dependencies = [
  "proc-macro2",
  "quote",

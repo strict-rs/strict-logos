@@ -1,13 +1,13 @@
 [package]
 name = "stask"
-version = "0.17.0"
+version = "0.17.2"
 edition = "2024"
 authors = ["Maciej Hirsz <hello@maciej.codes>", "Jérome Eertmans (maintainer) <jeertmans@icloud.com>"]
 repository = "https://github.com/strict-rs/strict-logos"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 publish = false
-readme = "../README.md"
+readme = "README.md"
 description = "Repository-specific `x` extension runner for the installed `template` workflow."
 default-run = "stask"
 
@@ -20,22 +20,34 @@ name = "stask"
 path = "src/main.rs"
 
 [dependencies]
-bpaf = { version = "0.10.0", registry = "strict", default-features = false }
-strict-standard = { version = "0.2.0", registry = "strict" }
-template-core = { version = "0.6.2", registry = "strict" }
-template-stask = { version = "0.6.2", registry = "strict" }
-thiserror = { version = "2.1.0", registry = "strict", default-features = false }
+bpaf = { version = "0.10.1", registry = "cargo-strict", default-features = false }
+strict-standard = { version = "0.5.3", registry = "cargo-strict" }
+template-core = { version = "0.17.1", registry = "cargo-strict" }
+template-stask = { version = "0.17.1", registry = "cargo-strict" }
+thiserror = { version = "2.1.2", registry = "cargo-upgrade", default-features = false }
 
 [dev-dependencies]
-strict-test-support = { version = "0.2.0", registry = "strict", default-features = false, features = ["standard"] }
+strict-test-support = { version = "0.5.3", registry = "cargo-strict", default-features = false, features = ["standard"] }
 
 [workspace]
 resolver = "3"
 
 [patch.crates-io]
-proc-macro2 = { version = "=1.0.108", registry = "strict" }
-quote = { version = "=1.0.48", registry = "strict" }
-syn = { version = "=3.0.11", registry = "strict" }
+logos = { path = ".." }
+proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+syn = { version = "3.0.13", registry = "cargo-upgrade" }
+thiserror = { version = "2.1.3", registry = "cargo-upgrade" }
+
+[patch.strict]
+parking_lot = { version = "0.13.4", registry = "cargo-upgrade" }
+taplo = { version = "0.16.2", registry = "cargo-strict" }
+logos = { path = ".." }
+thiserror = { version = "2.1.3", registry = "cargo-upgrade" }
+
+[patch.cargo-strict]
+logos = { path = ".." }
+thiserror = { version = "2.1.3", registry = "cargo-upgrade" }
 
 [lints.clippy]
 absolute_paths = "deny"

@@ -3,20 +3,22 @@ name = "logos-fuzz"
 publish = false
 version = "0.0.0"
 edition = "2024"
+rust-version = "1.100"
 
 [workspace]
+resolver = "3"
 
 [dependencies]
 afl = "0.19"
 arbitrary = "1.5"
 logos-codegen = { path = "../logos-codegen" }
-quote = "1.0.47"
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
 
 [package.metadata.release]
 release = false
 
 # This crate is its own workspace, so it repeats the patch that the repository root applies.
 [patch.crates-io]
-proc-macro2 = { version = "=1.0.108", registry = "strict" }
-quote = { version = "=1.0.48", registry = "strict" }
-syn = { version = "=3.0.11", registry = "strict" }
+proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+syn = { version = "3.0.13", registry = "cargo-upgrade" }

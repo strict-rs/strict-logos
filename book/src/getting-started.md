@@ -1,10 +1,10 @@
 # Getting Started
 
-**Logos** can be included in your Rust project using the `cargo add logos` command, or by directly modifying your `Cargo.toml` file:
+Configure the `cargo-strict` registry and run `cargo add logos --registry cargo-strict`, or declare the checked lexer in `Cargo.toml`.
 
 ```toml
 [dependencies]
-logos = "0.16.2"
+logos = { version = "0.17.2", registry = "cargo-strict" }
 ```
 
 Then, you can automatically derive the [`Logos`](https://docs.rs/logos/latest/logos/trait.Logos.html) trait on your `enum` using the `Logos` derive macro:
