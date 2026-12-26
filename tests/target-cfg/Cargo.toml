@@ -20,7 +20,7 @@ state_machine_codegen = [
 ]
 
 [dev-dependencies]
-strict-test-support = { version = "0.5.3", default-features = false, registry = "cargo-strict" }
+strict-test-support = { version = "0.5.4", default-features = false, registry = "cargo-strict" }
 
 [package.metadata.release]
 release = false

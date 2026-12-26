@@ -4,7 +4,7 @@ Configure the `cargo-strict` registry and run `cargo add logos --registry cargo-
 
 ```toml
 [dependencies]
-logos = { version = "0.17.2", registry = "cargo-strict" }
+logos = { version = "0.17.3", registry = "cargo-strict" }
 ```
 
 Then, you can automatically derive the [`Logos`](https://docs.rs/logos/latest/logos/trait.Logos.html) trait on your `enum` using the `Logos` derive macro:

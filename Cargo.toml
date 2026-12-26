@@ -17,7 +17,7 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/strict-rs/strict-logos"
 rust-version = "1.100"
-version = "0.17.2"
+version = "0.17.3"
 include = ["/build.rs", "/src/", "/examples/", "/tests/", "/LICENSE-MIT", "/LICENSE-APACHE", "/README.md"]
 publish = ["cargo-strict"]
 
@@ -115,9 +115,9 @@ name = "json-reader"
 path = "examples/json_reader.rs"
 
 [workspace.dependencies]
-logos = { version = "0.17.2", path = ".", registry = "cargo-strict", features = ["export_derive"] }
-logos-derive = { version = "=0.17.2", path = "logos-derive", registry = "cargo-strict" }
-logos-codegen = { version = "=0.17.2", path = "logos-codegen", registry = "cargo-strict" }
+logos = { version = "0.17.3", path = ".", registry = "cargo-strict", features = ["export_derive"] }
+logos-derive = { version = "=0.17.3", path = "logos-derive", registry = "cargo-strict" }
+logos-codegen = { version = "=0.17.3", path = "logos-codegen", registry = "cargo-strict" }
 proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade", features = ["span-locations"] }
 quote = { version = "1.0.50", registry = "cargo-upgrade" }
 regex-automata = "0.4.19"
@@ -128,10 +128,10 @@ fs-err = "3.3.3"
 prettyplease = "0.3.0"
 ariadne = { version = "0.6", features = ["auto-color"] }
 chumsky = { version = "0.14.2" }
-trybuild = { version = "1.0.130", registry = "cargo-strict" }
-strict-standard = { version = "0.5.3", registry = "cargo-strict" }
-strict-test-support = { version = "0.5.3", default-features = false, registry = "cargo-strict" }
-thiserror = { version = "2.1.2", default-features = false, registry = "cargo-upgrade" }
+trybuild = { version = "1.0.131", registry = "cargo-strict" }
+strict-standard = { version = "0.5.4", registry = "cargo-strict" }
+strict-test-support = { version = "0.5.4", default-features = false, registry = "cargo-strict" }
+thiserror = { version = "2.1.2", default-features = false, registry = "cargo-strict" }
 criterion = { version = "5.0.2", package = "codspeed-criterion-compat" }
 
 [patch.crates-io]
