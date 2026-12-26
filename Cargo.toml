@@ -137,7 +137,7 @@ criterion = { version = "5.0.2", package = "codspeed-criterion-compat" }
 [patch.crates-io]
 js-sys = { version = "0.3.109", registry = "cargo-upgrade" }
 logos = { path = "." }
-proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade" }
+proc-macro2 = { version = "1.0.112", registry = "cargo-upgrade" }
 quote = { version = "1.0.50", registry = "cargo-upgrade" }
 syn = { version = "3.0.13", registry = "cargo-upgrade" }
 wasm-bindgen = { version = "0.2.132", registry = "cargo-upgrade" }

@@ -19,6 +19,6 @@ release = false
 
 # This crate is its own workspace, so it repeats the patch that the repository root applies.
 [patch.crates-io]
-proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade" }
+proc-macro2 = { version = "1.0.112", registry = "cargo-upgrade" }
 quote = { version = "1.0.50", registry = "cargo-upgrade" }
 syn = { version = "3.0.13", registry = "cargo-upgrade" }
