@@ -1,6 +1,6 @@
 ## Register the command
 
-Add the parser, the command variant and the handler to the registry in `stask/src/extensions.rs`, beside the commands it already holds. A registry with this one command alone looks like this:
+Add the parser, command variant, and handler to the existing registry in `stask/src/extensions.rs`. Keep the existing commands and their tests. The example shows the new command in isolation.
 
 ```rust
 //! Consumer-owned registry for `just x <name>` commands.

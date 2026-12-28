@@ -20,10 +20,11 @@ cov/
 # Rustfmt backup
 **/*.bk
 
-# Track the workspace resolution and ignore generated lockfiles in nested packages.
+# Track the product, extension runner, and standalone target checks.
 Cargo.lock
 !/Cargo.lock
 !/stask/Cargo.lock
+!/tests/target-cfg/Cargo.lock
 
 # Editor / IDE
 .idea/

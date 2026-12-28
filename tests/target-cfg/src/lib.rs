@@ -104,13 +104,7 @@ mod self_test {
 
     ensure_eq(
       collected,
-      (
-        [
-          Some(KeyValueToken::MaybeKey("AAA")),
-          Some(KeyValueToken::MaybeValue("000")),
-        ],
-        2,
-      ),
+      ([Some(KeyValueToken::MaybeKey("AAA")), Some(KeyValueToken::MaybeValue("000"))], 2),
       "one lexer for both kinds yields the key and then the value",
     )
     .map(drop)
