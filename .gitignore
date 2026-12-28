@@ -20,8 +20,7 @@ cov/
 # Rustfmt backup
 **/*.bk
 
-# Track the workspace, target fixture, and independent runner.
-Cargo.lock
+# Track each independent workspace's lockfile.
 !/Cargo.lock
 !/tests/target-cfg/Cargo.lock
 !/stask/Cargo.lock
